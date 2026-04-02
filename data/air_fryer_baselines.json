@@ -1,0 +1,95 @@
+{
+  "_source": "Curated from Philips, Tefal, Ninja, Seb air fryer manuals and reference cookbooks",
+  "_note": "Times are per 100g of raw ingredient. Adjust proportionally to total weight.",
+
+  "poulet_filet": {
+    "temp_c_min": 180, "temp_c_max": 200,
+    "time_min_per_100g": 8, "time_max_per_100g": 12,
+    "preheat": true, "shake": false,
+    "notes": "Ne pas superposer. Température interne cible : 74°C."
+  },
+  "poulet_cuisse": {
+    "temp_c_min": 180, "temp_c_max": 200,
+    "time_min_per_100g": 10, "time_max_per_100g": 14,
+    "preheat": true, "shake": false,
+    "notes": "Inciser la peau pour une cuisson uniforme."
+  },
+  "poulet_ailes": {
+    "temp_c_min": 190, "temp_c_max": 200,
+    "time_min_per_100g": 9, "time_max_per_100g": 13,
+    "preheat": true, "shake": true, "shake_interval_min": 8,
+    "notes": "Retourner à mi-cuisson pour une peau croustillante."
+  },
+  "poisson_filet_fin": {
+    "temp_c_min": 175, "temp_c_max": 190,
+    "time_min_per_100g": 5, "time_max_per_100g": 8,
+    "preheat": true, "shake": false,
+    "notes": "Cabillaud, sole, tilapia. Ne pas trop cuire."
+  },
+  "poisson_filet_epais": {
+    "temp_c_min": 180, "temp_c_max": 195,
+    "time_min_per_100g": 7, "time_max_per_100g": 11,
+    "preheat": true, "shake": false,
+    "notes": "Saumon, lieu noir. Température interne cible : 63°C."
+  },
+  "crevettes": {
+    "temp_c_min": 180, "temp_c_max": 200,
+    "time_min_per_100g": 4, "time_max_per_100g": 6,
+    "preheat": true, "shake": true, "shake_interval_min": 3,
+    "notes": "Cuisson très rapide. Surveiller attentivement."
+  },
+  "boeuf_steak": {
+    "temp_c_min": 200, "temp_c_max": 220,
+    "time_min_per_100g": 5, "time_max_per_100g": 9,
+    "preheat": true, "shake": false,
+    "notes": "Retourner à mi-cuisson. Laisser reposer 3 min avant de servir."
+  },
+  "porc_filet": {
+    "temp_c_min": 180, "temp_c_max": 200,
+    "time_min_per_100g": 8, "time_max_per_100g": 12,
+    "preheat": true, "shake": false,
+    "notes": "Température interne cible : 63°C."
+  },
+  "legumes_racines_des": {
+    "temp_c_min": 180, "temp_c_max": 200,
+    "time_min_per_100g": 7, "time_max_per_100g": 11,
+    "preheat": true, "shake": true, "shake_interval_min": 7,
+    "notes": "Carottes, panais, betterave. Couper en dés de 2 cm."
+  },
+  "legumes_tendres_des": {
+    "temp_c_min": 175, "temp_c_max": 195,
+    "time_min_per_100g": 4, "time_max_per_100g": 8,
+    "preheat": false, "shake": true, "shake_interval_min": 5,
+    "notes": "Courgette, poivron, aubergine. Ne pas surcharger le panier."
+  },
+  "brocoli_chou_fleur": {
+    "temp_c_min": 180, "temp_c_max": 195,
+    "time_min_per_100g": 5, "time_max_per_100g": 8,
+    "preheat": false, "shake": true, "shake_interval_min": 5,
+    "notes": "Couper en petits bouquets de taille homogène."
+  },
+  "patate_douce_des": {
+    "temp_c_min": 180, "temp_c_max": 200,
+    "time_min_per_100g": 8, "time_max_per_100g": 12,
+    "preheat": true, "shake": true, "shake_interval_min": 7,
+    "notes": "Couper en dés de 2 cm. Compatible régime low-GI en petites quantités."
+  },
+  "champignons": {
+    "temp_c_min": 175, "temp_c_max": 190,
+    "time_min_per_100g": 4, "time_max_per_100g": 7,
+    "preheat": false, "shake": true, "shake_interval_min": 4,
+    "notes": "Ne pas huiler excessivement, les champignons rendent de l'eau."
+  },
+  "tofu_ferme": {
+    "temp_c_min": 180, "temp_c_max": 200,
+    "time_min_per_100g": 8, "time_max_per_100g": 12,
+    "preheat": true, "shake": true, "shake_interval_min": 6,
+    "notes": "Presser le tofu avant de le couper. Bien assaisonner."
+  },
+  "oeuf": {
+    "temp_c_min": 130, "temp_c_max": 150,
+    "time_min_per_100g": 10, "time_max_per_100g": 15,
+    "preheat": false, "shake": false,
+    "notes": "Utiliser un moule ou ramequin. Température basse pour éviter la surcuisson."
+  }
+}

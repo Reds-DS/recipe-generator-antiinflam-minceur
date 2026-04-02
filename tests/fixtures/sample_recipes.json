@@ -1,0 +1,102 @@
+{
+  "valid_low_gi_draft": {
+    "title": "Poulet citron-herbes à la friteuse à air",
+    "intro": "Une recette légère et parfumée, idéale pour un dîner rapide.",
+    "servings": 2,
+    "prep_time_min": 10,
+    "cook_time_min": 20,
+    "diet_tags": ["low-gi"],
+    "ingredients": [
+      {
+        "name": "Filet de poulet",
+        "canonical_name": "poulet filet",
+        "quantity_g": 300,
+        "quantity_display": "300 g",
+        "preparation": "coupé en morceaux",
+        "nutrition_source": "missing"
+      },
+      {
+        "name": "Courgette",
+        "canonical_name": "courgette",
+        "quantity_g": 200,
+        "quantity_display": "1 courgette moyenne (200 g)",
+        "preparation": "coupée en rondelles",
+        "nutrition_source": "missing"
+      },
+      {
+        "name": "Huile d'olive",
+        "canonical_name": "huile d'olive",
+        "quantity_g": 20,
+        "quantity_display": "2 c. à soupe (20 ml)",
+        "nutrition_source": "missing"
+      },
+      {
+        "name": "Citron",
+        "canonical_name": "jus de citron",
+        "quantity_g": 30,
+        "quantity_display": "le jus d'1 citron (30 ml)",
+        "nutrition_source": "missing"
+      },
+      {
+        "name": "Ail",
+        "canonical_name": "ail",
+        "quantity_g": 10,
+        "quantity_display": "2 gousses (10 g)",
+        "preparation": "haché finement",
+        "nutrition_source": "missing"
+      },
+      {
+        "name": "Sel",
+        "canonical_name": "sel",
+        "quantity_g": 3,
+        "quantity_display": "1 pincée (3 g)",
+        "nutrition_source": "missing"
+      }
+    ],
+    "instructions": [
+      "Couper les filets de poulet en morceaux de 3-4 cm et les courgettes en rondelles de 1 cm.",
+      "Dans un bol, mélanger l'huile d'olive, le jus de citron, l'ail haché et le sel.",
+      "Ajouter le poulet et les courgettes dans le bol, mélanger et laisser mariner 5 minutes.",
+      "Préchauffer la friteuse à air à 190°C pendant 3 minutes.",
+      "Placer le poulet et les courgettes dans le panier en une seule couche.",
+      "Cuire à 190°C pendant 18-20 minutes, en secouant le panier à mi-cuisson.",
+      "Vérifier que le poulet est bien cuit (jus clair) avant de servir."
+    ],
+    "air_fryer": {
+      "temperature_c": 190,
+      "cooking_time_min": 20,
+      "preheat_required": true,
+      "shake_interval_min": 10,
+      "notes": "Ne pas superposer les ingrédients. Durée indicative selon le modèle."
+    }
+  },
+  "invalid_high_gi_draft": {
+    "title": "Riz blanc sauté poulet",
+    "intro": "Une recette simple.",
+    "servings": 2,
+    "prep_time_min": 5,
+    "cook_time_min": 15,
+    "diet_tags": ["low-gi"],
+    "ingredients": [
+      {
+        "name": "Riz blanc",
+        "canonical_name": "riz blanc",
+        "quantity_g": 200,
+        "quantity_display": "200 g",
+        "nutrition_source": "missing"
+      },
+      {
+        "name": "Poulet",
+        "canonical_name": "poulet filet",
+        "quantity_g": 300,
+        "quantity_display": "300 g",
+        "nutrition_source": "missing"
+      }
+    ],
+    "instructions": [
+      "Cuire le riz blanc.",
+      "Faire revenir le poulet.",
+      "Mélanger et servir."
+    ]
+  }
+}
