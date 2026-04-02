@@ -14,6 +14,9 @@ app = typer.Typer(help="Générateur de recettes low-GI pour livre de cuisine.")
 console = Console()
 
 
+_VALID_MEAL_TYPES = {"petit-dejeuner", "dejeuner", "collation", "diner"}
+
+
 @app.command()
 def generate(
     main_ingredient: Annotated[str | None, typer.Option("--main-ingredient", "-i", help="Ingrédient principal")] = None,
@@ -22,12 +25,20 @@ def generate(
     exclude: Annotated[str | None, typer.Option("--exclude", "-e", help="Ingrédients à exclure, séparés par des virgules")] = None,
     output: Annotated[str, typer.Option("--output", "-o", help="Format: markdown, json, text")] = "markdown",
     save: Annotated[bool, typer.Option("--save/--no-save", help="Sauvegarder dans data/generated_recipes/")] = False,
+    meal_type: Annotated[str, typer.Option("--meal-type", "-m", help="Type de repas : petit-dejeuner, dejeuner, collation, diner")] = "diner",
 ) -> None:
-    """Génère une recette low-GI pour 2 personnes."""
+    """Génère une recette low-GI & minceur pour 2 personnes."""
     from src.config import GENERATED_DIR
     from src.dedup import checker as dedup
     from src.output import formatter
     from src.pipeline import orchestrator
+
+    if meal_type not in _VALID_MEAL_TYPES:
+        console.print(
+            f"[bold red]Erreur :[/bold red] --meal-type '{meal_type}' invalide. "
+            f"Valeurs acceptées : {', '.join(sorted(_VALID_MEAL_TYPES))}"
+        )
+        raise typer.Exit(1)
 
     appliance_key = appliance.replace("-", "_")
     exclusions = [e.strip() for e in exclude.split(",")] if exclude else []
@@ -38,6 +49,7 @@ def generate(
             cuisine_hint=cuisine,
             appliance=appliance_key,
             exclusions=exclusions,
+            meal_type=meal_type,
         )
     except RuntimeError as e:
         console.print(f"[bold red]Erreur :[/bold red] {e}")

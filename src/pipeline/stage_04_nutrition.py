@@ -11,6 +11,9 @@ def run(draft: RecipeDraft, technique: str = "air_fryer") -> tuple[NutritionInfo
     """
     Calculate nutrition for the recipe draft.
     Also attaches per-serving carb values to each ingredient for Stage 3 GI rules.
+    Attaches the NutritionInfo to draft._nutrition for minceur post-nutrition rules.
     Returns (NutritionInfo, warnings).
     """
-    return calculate(draft, technique)
+    nutrition, warnings = calculate(draft, technique)
+    object.__setattr__(draft, "_nutrition", nutrition)
+    return nutrition, warnings

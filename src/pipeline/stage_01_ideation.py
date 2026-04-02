@@ -16,8 +16,9 @@ def run(
     cuisine_hint: str | None = None,
     appliance: str = "air_fryer",
     exclusions: list[str] | None = None,
+    meal_type: str = "diner",
 ) -> RecipeBrief:
-    engine = DietRuleEngine("low-gi")
+    engine = DietRuleEngine("low-gi-minceur", meal_type=meal_type)
     system = ideation_prompts.build_system(engine.constraint_text())
     user = ideation_prompts.build_user(
         main_ingredient=main_ingredient,
@@ -50,4 +51,5 @@ def run(
         unique_angle=output.unique_angle,
         forbidden_items=output.forbidden_items,
         appliance=appliance,  # type: ignore[arg-type]
+        meal_type=meal_type,  # type: ignore[arg-type]
     )

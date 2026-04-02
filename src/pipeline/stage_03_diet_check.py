@@ -18,15 +18,15 @@ def run_pre_nutrition(draft: RecipeDraft) -> DietValidationReport:
     return DietValidationReport.from_results("low-gi", [result])
 
 
-def run_post_nutrition(draft: RecipeDraft) -> DietValidationReport:
-    """Layers 1-4 — full validation after nutrition data is attached."""
-    engine = DietRuleEngine("low-gi")
+def run_post_nutrition(draft: RecipeDraft, meal_type: str = "diner") -> DietValidationReport:
+    """Layers 1-8 — full low-GI + minceur validation after nutrition data is attached."""
+    engine = DietRuleEngine("low-gi-minceur", meal_type=meal_type)
     return engine.validate(draft)
 
 
 def build_correction_prompt(report: DietValidationReport) -> str:
     """Convert blocking violations into a correction instruction for Stage 2."""
-    lines = ["La recette ne respecte pas les règles LOW-GI. Corrections requises :"]
+    lines = ["La recette ne respecte pas les règles LOW-GI & MINCEUR. Corrections requises :"]
     for i, v in enumerate(report.blocking_violations, 1):
         lines.append(f"{i}. {v}")
     lines.append(

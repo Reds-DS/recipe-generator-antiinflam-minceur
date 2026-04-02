@@ -24,6 +24,7 @@ def generate(
     cuisine_hint: str | None = None,
     appliance: str = "air_fryer",
     exclusions: list[str] | None = None,
+    meal_type: str = "diner",
 ) -> Recipe:
     technique = appliance  # maps directly to CIQUAL technique keys
 
@@ -34,6 +35,7 @@ def generate(
             cuisine_hint=cuisine_hint,
             appliance=appliance,
             exclusions=exclusions,
+            meal_type=meal_type,
         )
     console.print(f"[green]✓[/green] Idée : [bold]{brief.title_candidate}[/bold]")
 
@@ -59,7 +61,7 @@ def generate(
                 failure_lines.append("Quantités invalides :")
                 failure_lines.extend(qty_result.warnings)
             if not pre_report.overall_passed:
-                failure_lines.append("Violations low-GI :")
+                failure_lines.append("Violations low-GI & minceur :")
                 failure_lines.extend(pre_report.blocking_violations)
             raise RuntimeError(
                 f"Échec : la recette ne respecte pas les contraintes après "
@@ -75,7 +77,7 @@ def generate(
             feedback_parts.append(build_quantity_correction(qty_result))
         if not pre_report.overall_passed:
             console.print(
-                f"[yellow]⚠[/yellow] Violations low-GI détectées (tentative {loop+1}). Correction..."
+                f"[yellow]⚠[/yellow] Violations low-GI & minceur détectées (tentative {loop+1}). Correction..."
             )
             feedback_parts.append(stage_03_diet_check.build_correction_prompt(pre_report))
         correction_feedback = "\n\n".join(feedback_parts)
@@ -92,13 +94,13 @@ def generate(
 
     # Stage 3b — Full diet validation (Layers 1-4, post-nutrition)
     with console.status("[bold cyan]Étape 3/6 — Validation diététique complète..."):
-        post_report = stage_03_diet_check.run_post_nutrition(draft)
+        post_report = stage_03_diet_check.run_post_nutrition(draft, meal_type=brief.meal_type)
 
     all_warnings = list(nutrition_warnings)
     all_warnings.extend(post_report.warnings)
 
     if not post_report.overall_passed:
-        console.print("[yellow]⚠ Violations low-GI post-nutrition :[/yellow]")
+        console.print("[yellow]⚠ Violations low-GI & minceur post-nutrition :[/yellow]")
         for v in post_report.blocking_violations:
             console.print(f"  [red]✗[/red] {v}")
         # Non-fatal at this stage — logged as warnings

@@ -5,6 +5,7 @@ from src.diet_rules.rules_low_gi import (
     LowGIGlycemicLoadRule,
     LowGITotalCarbRule,
 )
+from src.diet_rules.rules_minceur import make_minceur_rules
 from src.models.diet import DietValidationReport
 from src.models.recipe import RecipeDraft
 
@@ -17,13 +18,24 @@ DIET_RULES: dict[str, list[BaseDietRule]] = {
     ]
 }
 
+_SUPPORTED_DIETS = set(DIET_RULES) | {"low-gi-minceur"}
+
 
 class DietRuleEngine:
-    def __init__(self, diet: str = "low-gi") -> None:
-        if diet not in DIET_RULES:
-            raise ValueError(f"Diet '{diet}' not supported. Available: {list(DIET_RULES)}")
+    def __init__(self, diet: str = "low-gi-minceur", meal_type: str = "diner") -> None:
+        if diet not in _SUPPORTED_DIETS:
+            raise ValueError(f"Diet '{diet}' not supported. Available: {sorted(_SUPPORTED_DIETS)}")
         self.diet = diet
-        self.rules = DIET_RULES[diet]
+        if diet == "low-gi-minceur":
+            self.rules: list[BaseDietRule] = [
+                LowGIForbiddenIngredientRule(),
+                LowGIGlycemicIndexRule(),
+                LowGIGlycemicLoadRule(),
+                LowGITotalCarbRule(),
+                *make_minceur_rules(meal_type),
+            ]
+        else:
+            self.rules = list(DIET_RULES[diet])
 
     def validate(self, draft: RecipeDraft) -> DietValidationReport:
         results = [rule.evaluate(draft) for rule in self.rules]

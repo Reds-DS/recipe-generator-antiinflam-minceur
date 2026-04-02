@@ -16,7 +16,7 @@ from src.models.recipe import AirFryerSettings, Ingredient, RecipeBrief, RecipeD
 MAX_RETRIES = 2
 
 
-def _parse_draft(output: RecipeDraftOutput, brief: RecipeBrief, model: str) -> RecipeDraft:
+def _parse_draft(output: RecipeDraftOutput, brief: RecipeBrief, model: str, meal_type: str) -> RecipeDraft:
     ingredients = [
         Ingredient(
             name=i.name,
@@ -40,6 +40,7 @@ def _parse_draft(output: RecipeDraftOutput, brief: RecipeBrief, model: str) -> R
     return RecipeDraft(
         title=output.title,
         intro=output.intro,
+        meal_type=meal_type,  # type: ignore[arg-type]
         servings=2,
         prep_time_min=output.prep_time_min,
         cook_time_min=output.cook_time_min,
@@ -51,7 +52,7 @@ def _parse_draft(output: RecipeDraftOutput, brief: RecipeBrief, model: str) -> R
 
 
 def run(brief: RecipeBrief, correction_feedback: str = "") -> RecipeDraft:
-    engine = DietRuleEngine("low-gi")
+    engine = DietRuleEngine("low-gi-minceur", meal_type=brief.meal_type)
     is_air_fryer = brief.appliance == "air_fryer"
     system = draft_prompts.build_system(engine.constraint_text(), is_air_fryer=is_air_fryer)
     schema_json = json.dumps(
@@ -83,7 +84,7 @@ def run(brief: RecipeBrief, correction_feedback: str = "") -> RecipeDraft:
         try:
             output = RecipeDraftOutput.model_validate_json(json_str)
             from src.config import settings
-            return _parse_draft(output, brief, settings.llm_model)
+            return _parse_draft(output, brief, settings.llm_model, meal_type=brief.meal_type)
         except (ValidationError, ValueError) as e:
             last_error = e
             user += f"\n\nTentative {attempt} échouée. Erreur de validation : {e}\nCorrige le JSON."
