@@ -34,6 +34,14 @@ class DraftIngredient(BaseModel):
     quantity_g: float = Field(gt=0, description="Quantité en grammes (toujours en grammes)")
     quantity_display: str = Field(description="Quantité lisible ex: '200 g', '2 c. à soupe (30 ml)'")
     preparation: str | None = Field(None, description="Ex: émincé, haché finement, coupé en dés")
+    cut_type: Literal["cubes_petits", "lamelles", "standard", "epais", "entier"] | None = Field(
+        None,
+        description=(
+            "Type de découpe pour la friteuse à air : cubes_petits (<2cm), lamelles (tranches fines/lanières), "
+            "standard (2-3cm ou filet normal), epais (>3cm ou pièce entière épaisse), entier (non découpé). "
+            "Laisser null pour les ingrédients non cuits à la friteuse (huiles, épices, sauces)."
+        ),
+    )
 
 
 class DraftAirFryer(BaseModel):
@@ -41,6 +49,13 @@ class DraftAirFryer(BaseModel):
     cooking_time_min: int = Field(gt=0, description="Durée totale en minutes")
     preheat_required: bool
     shake_interval_min: int | None = Field(None, description="Fréquence de secouage en minutes")
+    basket_load: Literal["single_layer", "crowded"] | None = Field(
+        None,
+        description=(
+            "Charge du panier : single_layer si les ingrédients tiennent en une couche sans se toucher, "
+            "crowded s'ils sont serrés ou superposés."
+        ),
+    )
     notes: str | None = Field(None, description="Conseils spécifiques à la friteuse à air")
 
 

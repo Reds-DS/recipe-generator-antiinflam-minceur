@@ -32,14 +32,23 @@ def to_markdown(recipe: Recipe) -> str:
     if af:
         lines.append("## Réglages friteuse à air")
         lines.append(f"- **Température :** {af.temperature_c}°C / {af.temperature_f}°F")
-        lines.append(f"- **Durée :** {af.cooking_time_min} min")
+        if af.cooking_time_max_min is not None:
+            lines.append(
+                f"- **Durée :** {af.cooking_time_min}–{af.cooking_time_max_min} min "
+                f"(vérifier à {af.cooking_time_min} min)"
+            )
+        else:
+            lines.append(f"- **Durée :** {af.cooking_time_min} min")
         lines.append(f"- **Préchauffage :** {'Oui' if af.preheat_required else 'Non'}")
+        if af.basket_load:
+            label = "Couche unique" if af.basket_load == "single_layer" else "Panier chargé"
+            lines.append(f"- **Charge panier :** {label}")
         if af.shake_interval_min:
             lines.append(f"- **Secouer :** toutes les {af.shake_interval_min} min")
         if af.notes:
             lines.append(f"- **Notes :** {af.notes}")
         lines.append(
-            "\n> *Les temps et températures sont indicatifs et peuvent varier selon le modèle de friteuse.*"
+            "\n> *Temps et températures indicatifs — vérifier la cuisson à mi-parcours.*"
         )
         lines.append("")
 

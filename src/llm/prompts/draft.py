@@ -38,12 +38,20 @@ DIET_RULES_HEADER = "\nRÈGLES DIÉTÉTIQUES LOW-GI (à respecter impérativemen
 # Zone 3 — AIR FRYER INSTRUCTIONS (cacheable)
 AIR_FRYER_INSTRUCTIONS = """
 INSTRUCTIONS FRITEUSE À AIR :
-- Les températures doivent être comprises entre 160°C et 220°C.
-- Les durées sont indicatives et varient selon le modèle de friteuse. \
-  Indique toujours cette précision dans les notes.
+- Températures entre 160°C et 220°C. Toujours en Celsius.
+- Pour chaque ingrédient cuisiné à la friteuse, précise le champ cut_type :
+    cubes_petits (<2cm), lamelles (tranches fines ou lanières), standard (2-3cm ou filet normal),
+    epais (pièce de >3cm), entier (non découpé).
+    Laisser null pour les ingrédients non cuits à la friteuse (huiles, épices, sauces, bouillons).
+- Pour basket_load : single_layer si les ingrédients tiennent en une couche sans se toucher,
+    crowded s'ils sont serrés ou se superposent.
+- La température doit convenir à TOUS les ingrédients principaux cuits ensemble.
+    Si des ingrédients demandent des températures très différentes, le mentionner dans les notes
+    et prévoir des cuissons séparées dans les instructions.
+- Les durées sont indicatives. Indique dans les notes de vérifier la cuisson à mi-parcours.
 - Indique si un préchauffage est nécessaire.
 - Indique si le panier doit être secoué, et à quelle fréquence.
-- Ne superpose jamais les ingrédients dans le panier (sauf indication contraire).
+- Ne superpose jamais les ingrédients dans le panier (sauf si basket_load est crowded).
 """
 
 

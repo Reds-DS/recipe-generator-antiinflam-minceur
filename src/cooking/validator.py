@@ -44,18 +44,35 @@ def validate_step_order(instructions: list[str]) -> list[str]:
     return warnings
 
 
+def _get_time_modifiers(
+    baseline: AirFryerBaseline,
+    cut_type: str | None,
+    basket_load: str | None,
+) -> tuple[int, int]:
+    """
+    Returns (thickness_delta, load_delta) in minutes.
+    thickness_delta is applied to both min and max time.
+    load_delta is applied only to max time (it represents added uncertainty/time).
+    """
+    thickness_delta = baseline.thickness_modifiers.get(cut_type or "standard", 0)
+    load_delta = baseline.basket_load_modifiers.get(basket_load or "single_layer", 0)
+    return thickness_delta, load_delta
+
+
 def validate_air_fryer(
     settings: AirFryerSettings,
     main_ingredient_key: str,
     total_weight_g: float,
+    cut_type: str | None = None,
 ) -> tuple[AirFryerSettings, list[str], list[str]]:
     """
-    Validate and auto-correct air fryer settings against the baseline table.
+    Validate and auto-correct air fryer settings for a single ingredient.
     Returns (corrected_settings, warnings, corrections).
+    Used directly by unit tests; validate_cooking() uses per-component logic instead.
     """
     warnings: list[str] = []
     corrections: list[str] = []
-    baseline: AirFryerBaseline | None = find_baseline(main_ingredient_key)
+    baseline, tier = find_baseline(main_ingredient_key)
 
     if baseline is None:
         warnings.append(
@@ -82,23 +99,32 @@ def validate_air_fryer(
         )
         corrected = corrected.model_copy(update={"temperature_c": baseline.temp_c_max})
 
-    # Time correction
-    min_time = baseline.time_min_per_100g * total_weight_g / 100
-    max_time = baseline.time_max_per_100g * total_weight_g / 100
+    # Time correction with modifiers
+    capped_weight = min(total_weight_g, baseline.reference_weight_g)
+    thickness_delta, load_delta = _get_time_modifiers(
+        baseline, cut_type, settings.basket_load
+    )
+    min_time = baseline.time_min_per_100g * capped_weight / 100 + thickness_delta
+    max_time = baseline.time_max_per_100g * capped_weight / 100 + thickness_delta + load_delta
+
     if time < min_time:
-        corrected_time = round(min_time)
+        corrected_time = max(1, round(min_time))
         corrections.append(
-            f"Durée {time} min trop courte pour {total_weight_g}g de '{main_ingredient_key}' "
+            f"Durée {time} min trop courte pour {total_weight_g:.0f}g de '{main_ingredient_key}' "
             f"(min recommandé : {corrected_time} min). Corrigée."
         )
         corrected = corrected.model_copy(update={"cooking_time_min": corrected_time})
     elif time > max_time:
-        corrected_time = round(max_time)
+        corrected_time = max(1, round(max_time))
         corrections.append(
-            f"Durée {time} min trop longue pour {total_weight_g}g de '{main_ingredient_key}' "
+            f"Durée {time} min trop longue pour {total_weight_g:.0f}g de '{main_ingredient_key}' "
             f"(max recommandé : {corrected_time} min). Corrigée."
         )
         corrected = corrected.model_copy(update={"cooking_time_min": corrected_time})
+
+    corrected = corrected.model_copy(
+        update={"cooking_time_max_min": max(1, round(max_time))}
+    )
 
     # Preheat
     if settings.preheat_required != baseline.preheat:
@@ -110,13 +136,19 @@ def validate_air_fryer(
 
     # Shake
     if baseline.shake and settings.shake_interval_min is None:
-        corrections.append(
-            f"Remuer/secouer ajouté toutes les {baseline.shake_interval_min} min "
-            f"pour '{main_ingredient_key}'."
-        )
-        corrected = corrected.model_copy(
-            update={"shake_interval_min": baseline.shake_interval_min}
-        )
+        if baseline.shake_interval_min is not None:
+            corrections.append(
+                f"Remuer/secouer ajouté toutes les {baseline.shake_interval_min} min "
+                f"pour '{main_ingredient_key}'."
+            )
+            corrected = corrected.model_copy(
+                update={"shake_interval_min": baseline.shake_interval_min}
+            )
+        else:
+            warnings.append(
+                f"Remuer requis pour '{main_ingredient_key}' mais intervalle "
+                "non défini dans la baseline — vérification manuelle nécessaire."
+            )
 
     corrected = corrected.model_copy(update={"validated": True})
     return corrected, warnings, corrections
@@ -131,22 +163,144 @@ def validate_cooking(draft: RecipeDraft) -> CookingValidationResult:
     step_warnings = validate_step_order(draft.instructions)
     warnings.extend(step_warnings)
 
-    # Air fryer validation
+    # Air fryer validation — per-component
     if draft.air_fryer is not None:
-        # Derive main ingredient key from first ingredient
-        main_key = draft.ingredients[0].canonical_name.lower().replace(" ", "_") if draft.ingredients else "poulet"
-        total_protein_g = sum(
-            ing.quantity_g for ing in draft.ingredients
-            if any(p in ing.canonical_name.lower() for p in ["poulet", "poisson", "boeuf", "porc", "crevette", "tofu", "oeuf"])
-        )
-        if total_protein_g == 0:
-            total_protein_g = sum(ing.quantity_g for ing in draft.ingredients)
+        basket_load = draft.air_fryer.basket_load
 
-        corrected_af, af_warnings, af_corrections = validate_air_fryer(
-            draft.air_fryer, main_key, total_protein_g
-        )
-        warnings.extend(af_warnings)
-        corrections.extend(af_corrections)
+        # Collect per-component results
+        @dataclass
+        class _Component:
+            name: str
+            baseline: AirFryerBaseline
+            t_min: float
+            t_max: float
+            tier: str
+
+        components: list[_Component] = []
+
+        for ing in draft.ingredients:
+            key = ing.canonical_name.lower().replace(" ", "_")
+            baseline, tier = find_baseline(key, ing.canonical_name)
+
+            if tier == "none":
+                warnings.append(
+                    f"'{ing.name}' ignoré(e) dans le calcul de cuisson (catégorie inconnue)."
+                )
+                continue
+
+            if tier == "category":
+                warnings.append(
+                    f"Aucune baseline spécifique pour '{ing.name}' — "
+                    f"paramètres génériques [{baseline.key}] utilisés. "  # type: ignore[union-attr]
+                    "Vérification manuelle recommandée."
+                )
+
+            assert baseline is not None  # tier != "none" guarantees this
+
+            capped_weight = min(ing.quantity_g, baseline.reference_weight_g)
+
+            thickness_delta, load_delta = _get_time_modifiers(
+                baseline, ing.cut_type, basket_load
+            )
+            t_min = baseline.time_min_per_100g * capped_weight / 100 + thickness_delta
+            t_max = baseline.time_max_per_100g * capped_weight / 100 + thickness_delta + load_delta
+
+            components.append(_Component(
+                name=ing.name,
+                baseline=baseline,
+                t_min=max(1.0, t_min),
+                t_max=max(1.0, t_max),
+                tier=tier,
+            ))
+
+        if components:
+            # Slowest component wins
+            recipe_t_min = max(c.t_min for c in components)
+            recipe_t_max = max(c.t_max for c in components)
+
+            # Temperature intersection
+            temp_floor = max(c.baseline.temp_c_min for c in components)
+            temp_ceil = min(c.baseline.temp_c_max for c in components)
+
+            current_temp = draft.air_fryer.temperature_c
+            corrected = draft.air_fryer.model_copy()
+
+            if temp_floor > temp_ceil:
+                warnings.append(
+                    f"Plages de température incompatibles entre les ingrédients "
+                    f"({temp_floor}°C min vs {temp_ceil}°C max). "
+                    "Envisager une cuisson séparée pour les ingrédients aux températures très différentes."
+                )
+                # Fall back to dominant component (first one with a specific baseline)
+                dominant = next(
+                    (c for c in components if c.tier in ("exact", "token")),
+                    components[0],
+                )
+                temp_floor = dominant.baseline.temp_c_min
+                temp_ceil = dominant.baseline.temp_c_max
+
+            if current_temp < temp_floor:
+                corrections.append(
+                    f"Température {current_temp}°C trop basse pour la combinaison d'ingrédients "
+                    f"(min recommandé : {temp_floor}°C). Corrigée."
+                )
+                corrected = corrected.model_copy(update={"temperature_c": temp_floor})
+            elif current_temp > temp_ceil:
+                corrections.append(
+                    f"Température {current_temp}°C trop élevée pour la combinaison d'ingrédients "
+                    f"(max recommandé : {temp_ceil}°C). Corrigée."
+                )
+                corrected = corrected.model_copy(update={"temperature_c": temp_ceil})
+
+            # Set time range from slowest component
+            corrected_t_min = max(1, round(recipe_t_min))
+            corrected_t_max = max(1, round(recipe_t_max))
+            current_time = draft.air_fryer.cooking_time_min
+
+            if current_time != corrected_t_min:
+                corrections.append(
+                    f"Durée corrigée de {current_time} min à {corrected_t_min}–{corrected_t_max} min "
+                    "d'après les composants les plus lents."
+                )
+            corrected = corrected.model_copy(update={
+                "cooking_time_min": corrected_t_min,
+                "cooking_time_max_min": corrected_t_max,
+                "validated": True,
+            })
+
+            # Preheat: require if any component requires it
+            requires_preheat = any(c.baseline.preheat for c in components)
+            if draft.air_fryer.preheat_required != requires_preheat:
+                corrections.append(
+                    f"Préchauffage corrigé à {'oui' if requires_preheat else 'non'} "
+                    "d'après les composants."
+                )
+                corrected = corrected.model_copy(update={"preheat_required": requires_preheat})
+
+            # Shake: use shortest interval among components that need shaking
+            shake_intervals = [
+                c.baseline.shake_interval_min
+                for c in components
+                if c.baseline.shake and c.baseline.shake_interval_min is not None
+            ]
+            has_shake_no_interval = any(
+                c.baseline.shake and c.baseline.shake_interval_min is None
+                for c in components
+            )
+            if has_shake_no_interval:
+                warnings.append(
+                    "Au moins un ingrédient nécessite de secouer mais l'intervalle "
+                    "n'est pas défini dans la baseline — vérification manuelle nécessaire."
+                )
+            if shake_intervals and corrected.shake_interval_min is None:
+                best_interval = min(shake_intervals)
+                corrections.append(
+                    f"Remuer/secouer ajouté toutes les {best_interval} min "
+                    "d'après les composants."
+                )
+                corrected = corrected.model_copy(update={"shake_interval_min": best_interval})
+
+            corrected_af = corrected
 
     passed = len([w for w in warnings if "après le début de cuisson" in w]) == 0
     return CookingValidationResult(

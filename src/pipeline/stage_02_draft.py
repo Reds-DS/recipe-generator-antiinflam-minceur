@@ -24,6 +24,7 @@ def _parse_draft(output: RecipeDraftOutput, brief: RecipeBrief, model: str, meal
             quantity_g=i.quantity_g,
             quantity_display=i.quantity_display,
             preparation=i.preparation,
+            cut_type=i.cut_type,
         )
         for i in output.ingredients
     ]
@@ -33,6 +34,7 @@ def _parse_draft(output: RecipeDraftOutput, brief: RecipeBrief, model: str, meal
         air_fryer = AirFryerSettings(
             temperature_c=af.temperature_c,
             cooking_time_min=af.cooking_time_min,
+            basket_load=af.basket_load,
             preheat_required=af.preheat_required,
             shake_interval_min=af.shake_interval_min,
             notes=af.notes,

@@ -1,95 +1,607 @@
 {
   "_source": "Curated from Philips, Tefal, Ninja, Seb air fryer manuals and reference cookbooks",
-  "_note": "Times are per 100g of raw ingredient. Adjust proportionally to total weight.",
-
+  "_note": "Times are per 100g of raw ingredient, capped at reference_weight_g (typical single-piece weight). Adding more pieces to the basket does not increase cooking time — only piece thickness does. thickness_modifiers and basket_load_modifiers are additive minute adjustments.",
   "poulet_filet": {
-    "temp_c_min": 180, "temp_c_max": 200,
-    "time_min_per_100g": 8, "time_max_per_100g": 12,
-    "preheat": true, "shake": false,
+    "temp_c_min": 180,
+    "temp_c_max": 200,
+    "time_min_per_100g": 8,
+    "time_max_per_100g": 12,
+    "preheat": true,
+    "shake": false,
+    "reference_weight_g": 200,
+    "thickness_modifiers": {
+      "cubes_petits": -4,
+      "lamelles": -2,
+      "standard": 0,
+      "epais": 4,
+      "entier": 7
+    },
+    "basket_load_modifiers": {
+      "single_layer": 0,
+      "crowded": 4
+    },
     "notes": "Ne pas superposer. Température interne cible : 74°C."
   },
   "poulet_cuisse": {
-    "temp_c_min": 180, "temp_c_max": 200,
-    "time_min_per_100g": 10, "time_max_per_100g": 14,
-    "preheat": true, "shake": false,
+    "temp_c_min": 180,
+    "temp_c_max": 200,
+    "time_min_per_100g": 10,
+    "time_max_per_100g": 14,
+    "preheat": true,
+    "shake": false,
+    "reference_weight_g": 200,
+    "thickness_modifiers": {
+      "cubes_petits": -3,
+      "lamelles": -2,
+      "standard": 0,
+      "epais": 3,
+      "entier": 5
+    },
+    "basket_load_modifiers": {
+      "single_layer": 0,
+      "crowded": 3
+    },
     "notes": "Inciser la peau pour une cuisson uniforme."
   },
   "poulet_ailes": {
-    "temp_c_min": 190, "temp_c_max": 200,
-    "time_min_per_100g": 9, "time_max_per_100g": 13,
-    "preheat": true, "shake": true, "shake_interval_min": 8,
+    "temp_c_min": 190,
+    "temp_c_max": 200,
+    "time_min_per_100g": 9,
+    "time_max_per_100g": 13,
+    "preheat": true,
+    "shake": true,
+    "shake_interval_min": 8,
+    "reference_weight_g": 100,
+    "thickness_modifiers": {
+      "cubes_petits": -2,
+      "lamelles": -2,
+      "standard": 0,
+      "epais": 2,
+      "entier": 3
+    },
+    "basket_load_modifiers": {
+      "single_layer": 0,
+      "crowded": 3
+    },
     "notes": "Retourner à mi-cuisson pour une peau croustillante."
   },
   "poisson_filet_fin": {
-    "temp_c_min": 175, "temp_c_max": 190,
-    "time_min_per_100g": 5, "time_max_per_100g": 8,
-    "preheat": true, "shake": false,
+    "temp_c_min": 175,
+    "temp_c_max": 190,
+    "time_min_per_100g": 5,
+    "time_max_per_100g": 8,
+    "preheat": true,
+    "shake": false,
+    "reference_weight_g": 150,
+    "thickness_modifiers": {
+      "cubes_petits": -2,
+      "lamelles": -2,
+      "standard": 0,
+      "epais": 3,
+      "entier": 5
+    },
+    "basket_load_modifiers": {
+      "single_layer": 0,
+      "crowded": 3
+    },
     "notes": "Cabillaud, sole, tilapia. Ne pas trop cuire."
   },
   "poisson_filet_epais": {
-    "temp_c_min": 180, "temp_c_max": 195,
-    "time_min_per_100g": 7, "time_max_per_100g": 11,
-    "preheat": true, "shake": false,
+    "temp_c_min": 180,
+    "temp_c_max": 195,
+    "time_min_per_100g": 7,
+    "time_max_per_100g": 11,
+    "preheat": true,
+    "shake": false,
+    "reference_weight_g": 200,
+    "thickness_modifiers": {
+      "cubes_petits": -3,
+      "lamelles": -2,
+      "standard": 0,
+      "epais": 4,
+      "entier": 6
+    },
+    "basket_load_modifiers": {
+      "single_layer": 0,
+      "crowded": 3
+    },
     "notes": "Saumon, lieu noir. Température interne cible : 63°C."
   },
   "crevettes": {
-    "temp_c_min": 180, "temp_c_max": 200,
-    "time_min_per_100g": 4, "time_max_per_100g": 6,
-    "preheat": true, "shake": true, "shake_interval_min": 3,
+    "temp_c_min": 180,
+    "temp_c_max": 200,
+    "time_min_per_100g": 4,
+    "time_max_per_100g": 6,
+    "preheat": true,
+    "shake": true,
+    "shake_interval_min": 3,
+    "reference_weight_g": 150,
+    "thickness_modifiers": {
+      "cubes_petits": 0,
+      "lamelles": 0,
+      "standard": 0,
+      "epais": 1,
+      "entier": 2
+    },
+    "basket_load_modifiers": {
+      "single_layer": 0,
+      "crowded": 2
+    },
     "notes": "Cuisson très rapide. Surveiller attentivement."
   },
   "boeuf_steak": {
-    "temp_c_min": 200, "temp_c_max": 220,
-    "time_min_per_100g": 5, "time_max_per_100g": 9,
-    "preheat": true, "shake": false,
+    "temp_c_min": 200,
+    "temp_c_max": 220,
+    "time_min_per_100g": 5,
+    "time_max_per_100g": 9,
+    "preheat": true,
+    "shake": false,
+    "reference_weight_g": 200,
+    "thickness_modifiers": {
+      "cubes_petits": -4,
+      "lamelles": -3,
+      "standard": 0,
+      "epais": 5,
+      "entier": 8
+    },
+    "basket_load_modifiers": {
+      "single_layer": 0,
+      "crowded": 3
+    },
     "notes": "Retourner à mi-cuisson. Laisser reposer 3 min avant de servir."
   },
   "porc_filet": {
-    "temp_c_min": 180, "temp_c_max": 200,
-    "time_min_per_100g": 8, "time_max_per_100g": 12,
-    "preheat": true, "shake": false,
+    "temp_c_min": 180,
+    "temp_c_max": 200,
+    "time_min_per_100g": 8,
+    "time_max_per_100g": 12,
+    "preheat": true,
+    "shake": false,
+    "reference_weight_g": 200,
+    "thickness_modifiers": {
+      "cubes_petits": -3,
+      "lamelles": -2,
+      "standard": 0,
+      "epais": 4,
+      "entier": 6
+    },
+    "basket_load_modifiers": {
+      "single_layer": 0,
+      "crowded": 3
+    },
     "notes": "Température interne cible : 63°C."
   },
   "legumes_racines_des": {
-    "temp_c_min": 180, "temp_c_max": 200,
-    "time_min_per_100g": 7, "time_max_per_100g": 11,
-    "preheat": true, "shake": true, "shake_interval_min": 7,
+    "temp_c_min": 180,
+    "temp_c_max": 200,
+    "time_min_per_100g": 7,
+    "time_max_per_100g": 11,
+    "preheat": true,
+    "shake": true,
+    "shake_interval_min": 7,
+    "reference_weight_g": 200,
+    "thickness_modifiers": {
+      "cubes_petits": -3,
+      "lamelles": -2,
+      "standard": 0,
+      "epais": 3,
+      "entier": 6
+    },
+    "basket_load_modifiers": {
+      "single_layer": 0,
+      "crowded": 4
+    },
     "notes": "Carottes, panais, betterave. Couper en dés de 2 cm."
   },
   "legumes_tendres_des": {
-    "temp_c_min": 175, "temp_c_max": 195,
-    "time_min_per_100g": 4, "time_max_per_100g": 8,
-    "preheat": false, "shake": true, "shake_interval_min": 5,
+    "temp_c_min": 175,
+    "temp_c_max": 195,
+    "time_min_per_100g": 4,
+    "time_max_per_100g": 8,
+    "preheat": false,
+    "shake": true,
+    "shake_interval_min": 5,
+    "reference_weight_g": 200,
+    "thickness_modifiers": {
+      "cubes_petits": -2,
+      "lamelles": -1,
+      "standard": 0,
+      "epais": 2,
+      "entier": 4
+    },
+    "basket_load_modifiers": {
+      "single_layer": 0,
+      "crowded": 3
+    },
     "notes": "Courgette, poivron, aubergine. Ne pas surcharger le panier."
   },
   "brocoli_chou_fleur": {
-    "temp_c_min": 180, "temp_c_max": 195,
-    "time_min_per_100g": 5, "time_max_per_100g": 8,
-    "preheat": false, "shake": true, "shake_interval_min": 5,
+    "temp_c_min": 180,
+    "temp_c_max": 195,
+    "time_min_per_100g": 5,
+    "time_max_per_100g": 8,
+    "preheat": false,
+    "shake": true,
+    "shake_interval_min": 5,
+    "reference_weight_g": 200,
+    "thickness_modifiers": {
+      "cubes_petits": -2,
+      "lamelles": -1,
+      "standard": 0,
+      "epais": 2,
+      "entier": 4
+    },
+    "basket_load_modifiers": {
+      "single_layer": 0,
+      "crowded": 3
+    },
     "notes": "Couper en petits bouquets de taille homogène."
   },
   "patate_douce_des": {
-    "temp_c_min": 180, "temp_c_max": 200,
-    "time_min_per_100g": 8, "time_max_per_100g": 12,
-    "preheat": true, "shake": true, "shake_interval_min": 7,
+    "temp_c_min": 180,
+    "temp_c_max": 200,
+    "time_min_per_100g": 8,
+    "time_max_per_100g": 12,
+    "preheat": true,
+    "shake": true,
+    "shake_interval_min": 7,
+    "reference_weight_g": 200,
+    "thickness_modifiers": {
+      "cubes_petits": -3,
+      "lamelles": -2,
+      "standard": 0,
+      "epais": 3,
+      "entier": 6
+    },
+    "basket_load_modifiers": {
+      "single_layer": 0,
+      "crowded": 4
+    },
     "notes": "Couper en dés de 2 cm. Compatible régime low-GI en petites quantités."
   },
   "champignons": {
-    "temp_c_min": 175, "temp_c_max": 190,
-    "time_min_per_100g": 4, "time_max_per_100g": 7,
-    "preheat": false, "shake": true, "shake_interval_min": 4,
+    "temp_c_min": 175,
+    "temp_c_max": 190,
+    "time_min_per_100g": 4,
+    "time_max_per_100g": 7,
+    "preheat": false,
+    "shake": true,
+    "shake_interval_min": 4,
+    "reference_weight_g": 150,
+    "thickness_modifiers": {
+      "cubes_petits": -1,
+      "lamelles": -1,
+      "standard": 0,
+      "epais": 1,
+      "entier": 3
+    },
+    "basket_load_modifiers": {
+      "single_layer": 0,
+      "crowded": 2
+    },
     "notes": "Ne pas huiler excessivement, les champignons rendent de l'eau."
   },
   "tofu_ferme": {
-    "temp_c_min": 180, "temp_c_max": 200,
-    "time_min_per_100g": 8, "time_max_per_100g": 12,
-    "preheat": true, "shake": true, "shake_interval_min": 6,
+    "temp_c_min": 180,
+    "temp_c_max": 200,
+    "time_min_per_100g": 8,
+    "time_max_per_100g": 12,
+    "preheat": true,
+    "shake": true,
+    "shake_interval_min": 6,
+    "reference_weight_g": 200,
+    "thickness_modifiers": {
+      "cubes_petits": -3,
+      "lamelles": -2,
+      "standard": 0,
+      "epais": 4,
+      "entier": 6
+    },
+    "basket_load_modifiers": {
+      "single_layer": 0,
+      "crowded": 3
+    },
     "notes": "Presser le tofu avant de le couper. Bien assaisonner."
   },
   "oeuf": {
-    "temp_c_min": 130, "temp_c_max": 150,
-    "time_min_per_100g": 10, "time_max_per_100g": 15,
-    "preheat": false, "shake": false,
+    "temp_c_min": 130,
+    "temp_c_max": 150,
+    "time_min_per_100g": 10,
+    "time_max_per_100g": 15,
+    "preheat": false,
+    "shake": false,
+    "reference_weight_g": 60,
+    "thickness_modifiers": {
+      "cubes_petits": 0,
+      "lamelles": 0,
+      "standard": 0,
+      "epais": 2,
+      "entier": 3
+    },
+    "basket_load_modifiers": {
+      "single_layer": 0,
+      "crowded": 2
+    },
     "notes": "Utiliser un moule ou ramequin. Température basse pour éviter la surcuisson."
+  },
+  "agneau_filet": {
+    "temp_c_min": 185,
+    "temp_c_max": 205,
+    "time_min_per_100g": 9,
+    "time_max_per_100g": 13,
+    "preheat": true,
+    "shake": false,
+    "reference_weight_g": 200,
+    "thickness_modifiers": {
+      "cubes_petits": -4,
+      "lamelles": -2,
+      "standard": 0,
+      "epais": 5,
+      "entier": 8
+    },
+    "basket_load_modifiers": {
+      "single_layer": 0,
+      "crowded": 4
+    },
+    "notes": "Température interne cible : 63°C (rosé) à 71°C (bien cuit). Laisser reposer avant de servir."
+  },
+  "dinde_filet": {
+    "temp_c_min": 180,
+    "temp_c_max": 200,
+    "time_min_per_100g": 8,
+    "time_max_per_100g": 12,
+    "preheat": true,
+    "shake": false,
+    "reference_weight_g": 200,
+    "thickness_modifiers": {
+      "cubes_petits": -4,
+      "lamelles": -2,
+      "standard": 0,
+      "epais": 4,
+      "entier": 7
+    },
+    "basket_load_modifiers": {
+      "single_layer": 0,
+      "crowded": 3
+    },
+    "notes": "Température interne cible : 74°C. Veiller à ne pas dessécher la viande."
+  },
+  "thon_steak": {
+    "temp_c_min": 180,
+    "temp_c_max": 200,
+    "time_min_per_100g": 5,
+    "time_max_per_100g": 8,
+    "preheat": true,
+    "shake": false,
+    "reference_weight_g": 150,
+    "thickness_modifiers": {
+      "cubes_petits": -2,
+      "lamelles": -2,
+      "standard": 0,
+      "epais": 3,
+      "entier": 5
+    },
+    "basket_load_modifiers": {
+      "single_layer": 0,
+      "crowded": 2
+    },
+    "notes": "Surveiller la cuisson : le thon se sèche rapidement. Préférer une cuisson rosée au cœur."
+  },
+  "halloumi": {
+    "temp_c_min": 180,
+    "temp_c_max": 200,
+    "time_min_per_100g": 4,
+    "time_max_per_100g": 7,
+    "preheat": false,
+    "shake": false,
+    "reference_weight_g": 100,
+    "thickness_modifiers": {
+      "cubes_petits": -2,
+      "lamelles": -2,
+      "standard": 0,
+      "epais": 2,
+      "entier": 3
+    },
+    "basket_load_modifiers": {
+      "single_layer": 0,
+      "crowded": 2
+    },
+    "notes": "Couper en tranches de 1-1,5 cm. Retourner à mi-cuisson. Ne pas trop cuire."
+  },
+  "pois_chiches": {
+    "temp_c_min": 180,
+    "temp_c_max": 200,
+    "time_min_per_100g": 10,
+    "time_max_per_100g": 14,
+    "preheat": true,
+    "shake": true,
+    "shake_interval_min": 6,
+    "reference_weight_g": 200,
+    "thickness_modifiers": {
+      "cubes_petits": 0,
+      "lamelles": 0,
+      "standard": 0,
+      "epais": 0,
+      "entier": 0
+    },
+    "basket_load_modifiers": {
+      "single_layer": 0,
+      "crowded": 4
+    },
+    "notes": "Bien sécher les pois chiches avant cuisson. Huiler légèrement. Secouer régulièrement pour une cuisson homogène."
+  },
+  "haricots_verts": {
+    "temp_c_min": 180,
+    "temp_c_max": 195,
+    "time_min_per_100g": 4,
+    "time_max_per_100g": 7,
+    "preheat": false,
+    "shake": true,
+    "shake_interval_min": 5,
+    "reference_weight_g": 150,
+    "thickness_modifiers": {
+      "cubes_petits": -1,
+      "lamelles": -1,
+      "standard": 0,
+      "epais": 1,
+      "entier": 2
+    },
+    "basket_load_modifiers": {
+      "single_layer": 0,
+      "crowded": 3
+    },
+    "notes": "Idéalement en couche unique. Assaisonner avant cuisson."
+  },
+  "asperges": {
+    "temp_c_min": 185,
+    "temp_c_max": 200,
+    "time_min_per_100g": 4,
+    "time_max_per_100g": 7,
+    "preheat": true,
+    "shake": false,
+    "reference_weight_g": 150,
+    "thickness_modifiers": {
+      "cubes_petits": -2,
+      "lamelles": -1,
+      "standard": 0,
+      "epais": 2,
+      "entier": 3
+    },
+    "basket_load_modifiers": {
+      "single_layer": 0,
+      "crowded": 2
+    },
+    "notes": "Couper les extrémités ligneuses. Disposer en couche unique dans le panier."
+  },
+  "poireaux_emince": {
+    "temp_c_min": 175,
+    "temp_c_max": 190,
+    "time_min_per_100g": 5,
+    "time_max_per_100g": 8,
+    "preheat": false,
+    "shake": true,
+    "shake_interval_min": 5,
+    "reference_weight_g": 150,
+    "thickness_modifiers": {
+      "cubes_petits": -1,
+      "lamelles": -1,
+      "standard": 0,
+      "epais": 2,
+      "entier": 4
+    },
+    "basket_load_modifiers": {
+      "single_layer": 0,
+      "crowded": 3
+    },
+    "notes": "Émincer en rondelles de 1-2 cm. Huiler légèrement pour éviter le dessèchement."
+  },
+  "legumes_feuilles": {
+    "temp_c_min": 160,
+    "temp_c_max": 175,
+    "time_min_per_100g": 3,
+    "time_max_per_100g": 5,
+    "preheat": false,
+    "shake": true,
+    "shake_interval_min": 3,
+    "reference_weight_g": 100,
+    "thickness_modifiers": {
+      "cubes_petits": 0,
+      "lamelles": 0,
+      "standard": 0,
+      "epais": 0,
+      "entier": 1
+    },
+    "basket_load_modifiers": {
+      "single_layer": 0,
+      "crowded": 2
+    },
+    "notes": "Épinards, kale, pak choi. Surveiller attentivement — les feuilles peuvent brûler rapidement."
+  },
+  "fenouil_emince": {
+    "temp_c_min": 175,
+    "temp_c_max": 195,
+    "time_min_per_100g": 6,
+    "time_max_per_100g": 9,
+    "preheat": false,
+    "shake": true,
+    "shake_interval_min": 5,
+    "reference_weight_g": 150,
+    "thickness_modifiers": {
+      "cubes_petits": -2,
+      "lamelles": -2,
+      "standard": 0,
+      "epais": 2,
+      "entier": 5
+    },
+    "basket_load_modifiers": {
+      "single_layer": 0,
+      "crowded": 3
+    },
+    "notes": "Couper en tranches de 5-8 mm. L'anisé s'intensifie à la cuisson."
+  },
+  "generique_proteine": {
+    "temp_c_min": 180,
+    "temp_c_max": 200,
+    "time_min_per_100g": 8,
+    "time_max_per_100g": 14,
+    "preheat": true,
+    "shake": false,
+    "reference_weight_g": 200,
+    "thickness_modifiers": {
+      "cubes_petits": -3,
+      "lamelles": -2,
+      "standard": 0,
+      "epais": 5,
+      "entier": 8
+    },
+    "basket_load_modifiers": {
+      "single_layer": 0,
+      "crowded": 4
+    },
+    "notes": "Baseline générique protéine — vérification manuelle recommandée."
+  },
+  "generique_legume_tendre": {
+    "temp_c_min": 175,
+    "temp_c_max": 195,
+    "time_min_per_100g": 4,
+    "time_max_per_100g": 9,
+    "preheat": false,
+    "shake": true,
+    "shake_interval_min": 5,
+    "reference_weight_g": 200,
+    "thickness_modifiers": {
+      "cubes_petits": -1,
+      "lamelles": -1,
+      "standard": 0,
+      "epais": 2,
+      "entier": 3
+    },
+    "basket_load_modifiers": {
+      "single_layer": 0,
+      "crowded": 3
+    },
+    "notes": "Baseline générique légume tendre — vérification manuelle recommandée."
+  },
+  "generique_legume_dense": {
+    "temp_c_min": 180,
+    "temp_c_max": 200,
+    "time_min_per_100g": 7,
+    "time_max_per_100g": 12,
+    "preheat": true,
+    "shake": true,
+    "shake_interval_min": 7,
+    "reference_weight_g": 200,
+    "thickness_modifiers": {
+      "cubes_petits": -2,
+      "lamelles": -1,
+      "standard": 0,
+      "epais": 4,
+      "entier": 6
+    },
+    "basket_load_modifiers": {
+      "single_layer": 0,
+      "crowded": 4
+    },
+    "notes": "Baseline générique légume dense — vérification manuelle recommandée."
   }
 }

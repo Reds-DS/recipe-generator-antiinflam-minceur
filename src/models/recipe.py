@@ -11,6 +11,7 @@ class Ingredient(BaseModel):
     quantity_g: float = Field(gt=0, description="Always stored in grams internally")
     quantity_display: str = Field(description="Human-readable e.g. '200 g' or '2 c. à soupe'")
     preparation: str | None = None
+    cut_type: Literal["cubes_petits", "lamelles", "standard", "epais", "entier"] | None = None
     ciqual_alim_code: int | None = None
     off_barcode: str | None = None
     nutrition_source: Literal["ciqual", "open_food_facts", "fallback", "missing"] = "missing"
@@ -20,6 +21,8 @@ class Ingredient(BaseModel):
 class AirFryerSettings(BaseModel):
     temperature_c: int = Field(ge=100, le=250)
     cooking_time_min: int = Field(gt=0)
+    cooking_time_max_min: int | None = None
+    basket_load: Literal["single_layer", "crowded"] | None = None
     preheat_required: bool = True
     shake_interval_min: int | None = None
     notes: str | None = None
