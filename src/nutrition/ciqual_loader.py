@@ -1,24 +1,17 @@
 """
-Loads the CIQUAL 2025 CSV into a local SQLite database and provides ingredient lookup.
+Loads the CIQUAL 2025 XML files into a local SQLite database and provides ingredient lookup.
 
-CIQUAL column mapping (French headers):
-  alim_code       → unique food ID
-  alim_nom_fr     → French food name
-  Energie (kcal)  → calories
-  Protéines       → protein
-  Glucides        → carbohydrates
-  Lipides         → fat
-  Fibres          → fiber
-  Sodium          → sodium (mg)
-  Sucres          → sugars
+XML source files (in data/ciqual/):
+  alim_*.xml   — food items (alim_code, alim_nom_fr)
+  compo_*.xml  — nutrition values per food × nutrient (alim_code, const_code, teneur)
+  const_*.xml  — nutrient definitions (const_code, const_nom_fr)
 """
 import sqlite3
+import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from pathlib import Path
 
-import pandas as pd
-
-from src.config import CIQUAL_CSV, CIQUAL_DB
+from src.config import CIQUAL_DB, CIQUAL_XML_DIR
 
 # Mapping from cooking technique to CIQUAL cooking method keyword
 TECHNIQUE_TO_CIQUAL_METHOD: dict[str, list[str]] = {
@@ -32,6 +25,20 @@ TECHNIQUE_TO_CIQUAL_METHOD: dict[str, list[str]] = {
 
 # Ingredient categories that are "protein-type" (fallback to raw triggers high-severity warning)
 PROTEIN_CATEGORIES = {"viande", "volaille", "poisson", "fruits de mer", "oeuf"}
+
+# CIQUAL nutrient codes → internal column names
+# Verified against const_2025_11_03.xml definitions
+_NUTRIENT_CODES: dict[int, str] = {
+    328:   "calories_kcal",   # Energie, Règlement UE N° 1169/2011 (kcal/100 g)
+    25000: "protein_g",       # Protéines, N x facteur de Jones (g/100 g)
+    31000: "carbs_g",         # Glucides (g/100 g)
+    40000: "fat_g",           # Lipides (g/100 g)
+    34100: "fiber_g",         # Fibres alimentaires (g/100 g)
+    10110: "sodium_mg",       # Sodium (mg/100 g)
+    32000: "sugar_g",         # Sucres (g/100 g)
+}
+
+_NUTRIENT_COLUMNS = list(_NUTRIENT_CODES.values())
 
 
 @dataclass
@@ -47,63 +54,129 @@ class CiqualEntry:
     sugar_g: float
 
 
-def build_db() -> None:
-    """Download (or use cached) CIQUAL CSV and index it into SQLite."""
-    if not CIQUAL_CSV.exists():
+def _find_xml(prefix: str) -> Path:
+    """
+    Find a single XML file whose name starts with the given prefix.
+    Uses exact prefix matching to avoid collisions (e.g. 'alim_2' won't match 'alim_grp_2').
+    """
+    matches = sorted(
+        p for p in CIQUAL_XML_DIR.iterdir()
+        if p.name.startswith(prefix) and p.suffix == ".xml"
+    )
+    if not matches:
         raise FileNotFoundError(
-            f"CIQUAL CSV not found at {CIQUAL_CSV}. "
-            "Run: docker compose run app build-nutrition-db"
+            f"No file starting with '{prefix}' found in {CIQUAL_XML_DIR}. "
+            "Ensure CIQUAL XML files are placed in data/ciqual/."
+        )
+    return matches[-1]  # latest version if multiple
+
+
+def _parse_teneur(value: str | None) -> float:
+    """Convert a CIQUAL teneur value to float. Handles comma decimals, '-', 'traces'."""
+    if not value or value.strip() in ("-", "traces", ""):
+        return 0.0
+    try:
+        return float(value.replace(",", "."))
+    except ValueError:
+        return 0.0
+
+
+def build_db() -> None:
+    """Parse CIQUAL XML files and index them into SQLite."""
+    if not CIQUAL_XML_DIR.exists():
+        raise FileNotFoundError(
+            f"CIQUAL XML directory not found at {CIQUAL_XML_DIR}. "
+            "Place CIQUAL XML files in data/ciqual/."
         )
 
-    df = pd.read_csv(
-        CIQUAL_CSV,
-        sep=";",
-        encoding="utf-8",
-        decimal=",",
-        na_values=["-", "traces", ""]
-    )
+    # 1. Parse food items: alim_code → name_fr
+    alim_path = _find_xml("alim_2")
+    alim_tree = ET.parse(alim_path)
+    foods: dict[int, str] = {}
+    for elem in alim_tree.iter("ALIM"):
+        code_el = elem.find("alim_code")
+        name_el = elem.find("alim_nom_fr")
+        if code_el is not None and code_el.text and name_el is not None and name_el.text:
+            foods[int(code_el.text.strip())] = name_el.text.strip()
 
-    # Normalise column names (strip whitespace)
-    df.columns = [c.strip() for c in df.columns]
+    # 2. Parse composition: collect nutrient values per food
+    compo_path = _find_xml("compo_")
+    # nutrition[alim_code][column_name] = value
+    nutrition: dict[int, dict[str, float]] = {}
+    target_codes = set(_NUTRIENT_CODES.keys())
 
-    # Map French column names to internal names
-    col_map = {
-        "alim_code": "alim_code",
-        "alim_nom_fr": "name_fr",
-    }
-    # Find nutrient columns by partial match (CIQUAL column names vary slightly by edition)
-    for col in df.columns:
-        cl = col.lower()
-        if "nergie" in cl and "kcal" in cl:
-            col_map[col] = "calories_kcal"
-        elif "prot" in cl and col_map.get(col) is None:
-            col_map[col] = "protein_g"
-        elif "glucide" in cl and col_map.get(col) is None:
-            col_map[col] = "carbs_g"
-        elif "lipide" in cl and col_map.get(col) is None:
-            col_map[col] = "fat_g"
-        elif "fibre" in cl and col_map.get(col) is None:
-            col_map[col] = "fiber_g"
-        elif "sodium" in cl and col_map.get(col) is None:
-            col_map[col] = "sodium_mg"
-        elif "sucre" in cl and col_map.get(col) is None:
-            col_map[col] = "sugar_g"
+    compo_tree = ET.parse(compo_path)
+    for elem in compo_tree.iter("COMPO"):
+        alim_code_el = elem.find("alim_code")
+        const_code_el = elem.find("const_code")
+        teneur_el = elem.find("teneur")
 
-    needed = list(col_map.keys())
-    df = df[[c for c in needed if c in df.columns]].rename(columns=col_map)
-    df["name_fr_lower"] = df["name_fr"].str.lower().str.strip()
+        if alim_code_el is None or const_code_el is None:
+            continue
 
-    # Fill missing nutrients with 0
-    for col in ["calories_kcal", "protein_g", "carbs_g", "fat_g", "fiber_g", "sodium_mg", "sugar_g"]:
-        if col in df.columns:
-            df[col] = pd.to_numeric(df[col], errors="coerce").fillna(0.0)
+        try:
+            const_code = int(const_code_el.text.strip())  # type: ignore[union-attr]
+        except (ValueError, TypeError, AttributeError):
+            continue
 
+        if const_code not in target_codes:
+            continue
+
+        try:
+            alim_code = int(alim_code_el.text.strip())  # type: ignore[union-attr]
+        except (ValueError, TypeError, AttributeError):
+            continue
+
+        col_name = _NUTRIENT_CODES[const_code]
+        raw_text = teneur_el.text.strip() if teneur_el is not None and teneur_el.text else None
+        value = _parse_teneur(raw_text)
+
+        if alim_code not in nutrition:
+            nutrition[alim_code] = {c: 0.0 for c in _NUTRIENT_COLUMNS}
+        nutrition[alim_code][col_name] = value
+
+    # 3. Build SQLite rows
     conn = sqlite3.connect(CIQUAL_DB)
-    df.to_sql("ciqual", conn, if_exists="replace", index=False)
+    conn.execute("DROP TABLE IF EXISTS ciqual")
+    conn.execute("""
+        CREATE TABLE ciqual (
+            alim_code       INTEGER,
+            name_fr         TEXT,
+            calories_kcal   FLOAT,
+            protein_g       FLOAT,
+            carbs_g         FLOAT,
+            fat_g           FLOAT,
+            fiber_g         FLOAT,
+            sodium_mg       FLOAT,
+            sugar_g         FLOAT,
+            name_fr_lower   TEXT
+        )
+    """)
+
+    rows = []
+    for alim_code, name_fr in foods.items():
+        nutri = nutrition.get(alim_code, {c: 0.0 for c in _NUTRIENT_COLUMNS})
+        rows.append((
+            alim_code,
+            name_fr,
+            nutri.get("calories_kcal", 0.0),
+            nutri.get("protein_g", 0.0),
+            nutri.get("carbs_g", 0.0),
+            nutri.get("fat_g", 0.0),
+            nutri.get("fiber_g", 0.0),
+            nutri.get("sodium_mg", 0.0),
+            nutri.get("sugar_g", 0.0),
+            name_fr.lower().strip(),
+        ))
+
+    conn.executemany(
+        "INSERT INTO ciqual VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        rows,
+    )
     conn.execute("CREATE INDEX IF NOT EXISTS idx_name ON ciqual(name_fr_lower)")
     conn.commit()
     conn.close()
-    print(f"CIQUAL DB built: {len(df)} entries → {CIQUAL_DB}")
+    print(f"CIQUAL DB built: {len(rows)} entries → {CIQUAL_DB}")
 
 
 def _get_conn() -> sqlite3.Connection:

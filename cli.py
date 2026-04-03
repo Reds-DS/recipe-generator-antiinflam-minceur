@@ -44,7 +44,7 @@ def generate(
     exclusions = [e.strip() for e in exclude.split(",")] if exclude else []
 
     try:
-        recipe = orchestrator.generate(
+        recipe, rlog = orchestrator.generate(
             main_ingredient=main_ingredient,
             cuisine_hint=cuisine,
             appliance=appliance_key,
@@ -82,7 +82,7 @@ def generate(
             path = GENERATED_DIR / f"{filename}.md"
             path.write_text(formatter.to_markdown(recipe), encoding="utf-8")
         console.print(f"[green]✓ Sauvegardé : {path}[/green]")
-        log_path = formatter.write_log(recipe, path)
+        log_path = formatter.write_log(recipe, rlog, path)
         if recipe.validation_warnings:
             gi_count = sum(1 for w in recipe.validation_warnings if "Ambiguïté IG" in w)
             suffix = f" dont {gi_count} ambiguïté(s) IG" if gi_count else ""
@@ -97,32 +97,22 @@ def generate(
 
 @app.command("build-nutrition-db")
 def build_nutrition_db() -> None:
-    """Télécharge le CSV CIQUAL 2025 et construit la base SQLite locale."""
-    import httpx
-    from src.config import CIQUAL_CSV, DATA_DIR
+    """Construit la base SQLite locale à partir des fichiers XML CIQUAL 2025."""
+    from src.config import CIQUAL_XML_DIR
     from src.nutrition.ciqual_loader import build_db
 
-    DATA_DIR.mkdir(exist_ok=True)
+    if not CIQUAL_XML_DIR.exists() or not list(CIQUAL_XML_DIR.glob("alim_*.xml")):
+        console.print(
+            "[bold red]Erreur :[/bold red] Fichiers XML CIQUAL introuvables dans "
+            f"{CIQUAL_XML_DIR}.\n"
+            "Téléchargez les fichiers XML CIQUAL 2025 depuis "
+            "https://www.data.gouv.fr et placez-les dans data/ciqual/"
+        )
+        raise typer.Exit(1)
 
-    if not CIQUAL_CSV.exists():
-        console.print("[cyan]Téléchargement de CIQUAL 2025...[/cyan]")
-        from src.config import CIQUAL_DOWNLOAD_URL
-        try:
-            with httpx.stream("GET", CIQUAL_DOWNLOAD_URL, follow_redirects=True, timeout=60) as r:
-                r.raise_for_status()
-                CIQUAL_CSV.write_bytes(r.read())
-            console.print(f"[green]✓ CIQUAL téléchargé : {CIQUAL_CSV}[/green]")
-        except Exception as e:
-            console.print(f"[red]Erreur de téléchargement : {e}[/red]")
-            console.print(
-                "Téléchargez manuellement le fichier CSV depuis "
-                "https://www.data.gouv.fr et placez-le dans data/ciqual_2025.csv"
-            )
-            raise typer.Exit(1)
-    else:
-        console.print(f"[dim]CIQUAL CSV déjà présent : {CIQUAL_CSV}[/dim]")
+    console.print(f"[dim]Fichiers XML CIQUAL trouvés dans {CIQUAL_XML_DIR}[/dim]")
 
-    with console.status("Construction de la base SQLite CIQUAL..."):
+    with console.status("Construction de la base SQLite CIQUAL (XML)..."):
         build_db()
     console.print("[green]✓ Base nutritionnelle CIQUAL prête.[/green]")
 

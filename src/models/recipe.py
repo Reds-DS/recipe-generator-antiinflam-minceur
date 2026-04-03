@@ -1,5 +1,6 @@
+from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal
 import uuid
 
 from pydantic import BaseModel, Field, computed_field
@@ -88,3 +89,39 @@ class Recipe(BaseModel):
 from src.models.nutrition import NutritionInfo  # noqa: E402
 
 Recipe.model_rebuild()
+
+
+# ---------------------------------------------------------------------------
+# Per-recipe structured log (not persisted in Recipe itself)
+# ---------------------------------------------------------------------------
+
+@dataclass
+class StageLogEntry:
+    stage: str
+    status: str  # "ok", "warning", "corrected", "failed"
+    warnings: list[str] = field(default_factory=list)
+    corrections: list[str] = field(default_factory=list)
+    details: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass
+class RecipeLog:
+    # Input parameters
+    main_ingredient: str | None = None
+    appliance: str = ""
+    meal_type: str = ""
+    exclusions: list[str] = field(default_factory=list)
+
+    # Pipeline execution
+    recipe_title: str = ""
+    recipe_id: str = ""
+    generation_id: str = ""
+    llm_model: str = ""
+    created_at: datetime = field(default_factory=datetime.now)
+    draft_attempts: int = 0
+    stages: list[StageLogEntry] = field(default_factory=list)
+
+    # Aggregated outcome
+    validation_passed: bool = False
+    total_warnings: int = 0
+    total_corrections: int = 0

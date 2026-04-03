@@ -2,10 +2,11 @@
 Renders a validated Recipe to Markdown, JSON, or plain text.
 """
 import json
+from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
 
-from src.models.recipe import Recipe
+from src.models.recipe import Recipe, RecipeLog, StageLogEntry
 
 
 def to_json(recipe: Recipe) -> str:
@@ -89,53 +90,145 @@ def to_markdown(recipe: Recipe) -> str:
     return "\n".join(lines)
 
 
-def to_log(recipe: Recipe) -> str:
-    """
-    Produces a structured log entry for a generated recipe.
-    Includes all validation warnings, GI ambiguity notices, and nutrition confidence.
-    """
+# ---------------------------------------------------------------------------
+# Structured per-recipe log
+# ---------------------------------------------------------------------------
+
+def _render_stage(entry: StageLogEntry) -> list[str]:
+    """Render a single stage log entry as human-readable lines."""
     lines: list[str] = []
-    lines.append(f"=== LOG RECETTE : {recipe.title} ===")
-    lines.append(f"ID            : {recipe.id}")
-    lines.append(f"Généré le     : {recipe.created_at.strftime('%Y-%m-%d %H:%M:%S')}")
-    lines.append(f"Validation    : {'VALIDE' if recipe.validation_passed else 'INVALIDE'}")
+    details = entry.details
 
-    n = recipe.nutrition_per_serving
-    if n:
-        lines.append(f"Nutrition     : source={n.source}, confiance={n.confidence}")
-        if n.missing_ingredients:
-            lines.append(
-                f"Ingrédients sans données : {', '.join(n.missing_ingredients)}"
-            )
+    if entry.stage == "ideation":
+        lines.append("--- Idéation ---")
+        lines.append(f"Titre candidat  : {details.get('title_candidate', '?')}")
+        lines.append(f"Technique       : {details.get('technique', '?')}")
+        lines.append(f"Style cuisine   : {details.get('cuisine_style', '?')}")
+        lines.append(f"Profil saveur   : {details.get('flavour_profile', '?')}")
+        sketch = details.get("ingredients_sketch", [])
+        if sketch:
+            lines.append(f"Esquisse        : {', '.join(sketch)}")
 
-    # Separate GI ambiguity warnings from other warnings
-    gi_ambiguity = [w for w in recipe.validation_warnings if "Ambiguïté IG" in w]
-    other_warnings = [w for w in recipe.validation_warnings if "Ambiguïté IG" not in w]
+    elif entry.stage.startswith("draft_attempt_"):
+        attempt_num = entry.stage.split("_")[-1]
+        status_label = "Accepté" if entry.status == "ok" else "Rejeté"
+        lines.append(f"  [Tentative {attempt_num}] {status_label}")
+        feedback = details.get("correction_feedback")
+        if feedback:
+            # Truncate long feedback
+            preview = feedback[:200] + "..." if len(feedback) > 200 else feedback
+            lines.append(f"    Feedback: {preview}")
+        if entry.warnings:
+            for w in entry.warnings:
+                lines.append(f"    [AVERT.] {w}")
 
-    if gi_ambiguity:
-        lines.append("")
-        lines.append(f"--- Ambiguïtés IG ({len(gi_ambiguity)}) ---")
-        for w in gi_ambiguity:
-            lines.append(f"  [AMBIGUÏTÉ IG] {w}")
-
-    if other_warnings:
-        lines.append("")
-        lines.append(f"--- Autres avertissements ({len(other_warnings)}) ---")
-        for w in other_warnings:
+    elif entry.stage == "nutrition":
+        lines.append("--- Calcul nutritionnel ---")
+        lines.append(f"Source    : {details.get('source', '?')} (confiance {details.get('confidence', '?')})")
+        missing = details.get("missing_ingredients", [])
+        lines.append(f"Manquants : {', '.join(missing) if missing else 'aucun'}")
+        per_ing = details.get("per_ingredient_source", [])
+        if per_ing:
+            lines.append("Sources par ingrédient :")
+            for item in per_ing:
+                lines.append(f"  - {item['name']} : {item['source']}")
+        for w in entry.warnings:
             lines.append(f"  [AVERT.] {w}")
 
-    if not gi_ambiguity and not other_warnings:
-        lines.append("Aucun avertissement.")
+    elif entry.stage == "diet_post_nutrition":
+        lines.append("--- Validation diététique post-nutrition ---")
+        lines.append(f"Statut global : {'VALIDE' if details.get('overall_passed') else 'INVALIDE'}")
+        for rule in details.get("rules", []):
+            status_icon = "OK" if rule["passed"] else "ECHEC"
+            lines.append(f"  [{rule['rule_name']}] {status_icon}")
+            for v in rule.get("violations", []):
+                lines.append(f"    [VIOLATION] {v}")
+            for w in rule.get("warnings", []):
+                lines.append(f"    [AVERT.] {w}")
 
+    elif entry.stage == "cooking":
+        lines.append("--- Validation cuisson ---")
+        if not entry.corrections and not entry.warnings:
+            lines.append("Statut : OK — aucune correction nécessaire")
+        for c in entry.corrections:
+            lines.append(f"  [CORRECT.] {c}")
+        for w in entry.warnings:
+            lines.append(f"  [AVERT.] {w}")
+
+    elif entry.stage == "formatting":
+        lines.append("--- Mise en forme ---")
+        rewritten = details.get("prose_rewritten", False)
+        lines.append(f"Réécriture prose : {'OK' if rewritten else 'Fallback (texte original conservé)'}")
+
+    else:
+        lines.append(f"--- {entry.stage} ---")
+        lines.append(f"Statut : {entry.status}")
+
+    return lines
+
+
+def to_log(recipe: Recipe, rlog: RecipeLog) -> str:
+    """Produces a structured human-readable log for a generated recipe."""
+    lines: list[str] = []
+
+    lines.append(f"=== LOG RECETTE : {recipe.title} ===")
+    lines.append(f"ID            : {recipe.id}")
+    lines.append(f"Generation ID : {rlog.generation_id}")
+    lines.append(f"Généré le     : {recipe.created_at.strftime('%Y-%m-%d %H:%M:%S')}")
+    lines.append(f"Modèle LLM    : {rlog.llm_model or '?'}")
+    lines.append(f"Validation    : {'VALIDE' if recipe.validation_passed else 'INVALIDE'}")
+    lines.append(f"Avertissements: {rlog.total_warnings}")
+    lines.append(f"Corrections   : {rlog.total_corrections}")
     lines.append("")
+
+    # Input parameters
+    lines.append("--- Paramètres ---")
+    lines.append(f"Ingrédient    : {rlog.main_ingredient or 'aléatoire'}")
+    lines.append(f"Appareil      : {rlog.appliance}")
+    lines.append(f"Repas         : {rlog.meal_type}")
+    lines.append(f"Exclusions    : {', '.join(rlog.exclusions) if rlog.exclusions else 'aucune'}")
+    lines.append("")
+
+    # Per-stage details
+    draft_entries = [e for e in rlog.stages if e.stage.startswith("draft_attempt_")]
+    other_entries = [e for e in rlog.stages if not e.stage.startswith("draft_attempt_")]
+
+    for entry in other_entries:
+        if entry.stage == "ideation":
+            lines.extend(_render_stage(entry))
+            lines.append("")
+
+            # Insert draft attempts right after ideation
+            if draft_entries:
+                lines.append(f"--- Brouillon ({len(draft_entries)} tentative(s)) ---")
+                for de in draft_entries:
+                    lines.extend(_render_stage(de))
+                lines.append("")
+        else:
+            lines.extend(_render_stage(entry))
+            lines.append("")
+
     return "\n".join(lines)
 
 
-def write_log(recipe: Recipe, recipe_path: Path) -> Path:
+def to_log_json(rlog: RecipeLog) -> str:
+    """Produces a machine-readable JSON log."""
+    data = asdict(rlog)
+    # Convert datetime to ISO string
+    if isinstance(data.get("created_at"), datetime):
+        data["created_at"] = data["created_at"].isoformat()
+    return json.dumps(data, ensure_ascii=False, indent=2)
+
+
+def write_log(recipe: Recipe, rlog: RecipeLog, recipe_path: Path) -> Path:
     """
-    Writes a .log file alongside the recipe output file.
-    Always written when a recipe is saved, even if there are no warnings.
+    Writes both a .log (human-readable) and .log.json (machine-readable)
+    file alongside the recipe output file.
     """
     log_path = recipe_path.with_suffix(".log")
-    log_path.write_text(to_log(recipe), encoding="utf-8")
+    log_path.write_text(to_log(recipe, rlog), encoding="utf-8")
+
+    json_log_path = recipe_path.with_suffix(".log.json")
+    json_log_path.write_text(to_log_json(rlog), encoding="utf-8")
+
     return log_path
