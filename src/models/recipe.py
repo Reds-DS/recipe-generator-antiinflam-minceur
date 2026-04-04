@@ -59,7 +59,7 @@ class RecipeDraft(BaseModel):
     prep_time_min: int = Field(gt=0)
     cook_time_min: int = Field(gt=0)
     ingredients: list[Ingredient]
-    instructions: list[str] = Field(min_length=3)
+    instructions: list[str] = Field(min_length=3, max_length=6)
     air_fryer: AirFryerSettings | None = None
     llm_model: str = ""
     generation_id: str = Field(default_factory=lambda: str(uuid.uuid4()))

@@ -12,7 +12,7 @@ class BriefIngredient(BaseModel):
 
 
 class RecipeBriefOutput(BaseModel):
-    title_candidate: str = Field(description="Titre court (max 8-10 mots), clair et appétissant")
+    title_candidate: str = Field(description="Titre court (max 8-10 mots), descriptif et appétissant. Le lecteur doit comprendre le contenu de la recette. Ne jamais mentionner 'air fryer'.")
     main_ingredient: str
     cuisine_style: str = Field(description="Ex: méditerranéen, asiatique, français classique")
     technique: str = Field(description="Principale technique de cuisson")
@@ -61,9 +61,9 @@ class DraftAirFryer(BaseModel):
 
 class RecipeDraftOutput(BaseModel):
     """Strict schema for Stage 2 LLM output. Nutrition fields are absent by design."""
-    title: str = Field(description="Titre court (max 8-10 mots), clair et appétissant")
+    title: str = Field(description="Titre court (max 8-10 mots), descriptif et appétissant. Le lecteur doit comprendre le contenu de la recette. Ne jamais mentionner 'air fryer'.")
     intro: str = Field(
-        description="1-2 phrases max, droit au but : en quoi cette recette est adaptée à un régime minceur & IG bas"
+        description="1-2 phrases max. Le lecteur doit comprendre d'un coup d'œil ce que propose la recette et en quoi elle est adaptée à un régime minceur & IG bas."
     )
     servings: Literal[2] = 2
     prep_time_min: int = Field(gt=0)
@@ -71,7 +71,8 @@ class RecipeDraftOutput(BaseModel):
     ingredients: list[DraftIngredient] = Field(min_length=4, max_length=15)
     instructions: list[str] = Field(
         min_length=3,
-        description="Étapes courtes (1-2 phrases chacune), verbes impératifs, quantités et temps précis. Aller à l'essentiel.",
+        max_length=6,
+        description="6 étapes maximum. Langage simple et accessible, compréhensible par un débutant. Phrases courtes, verbes impératifs, vocabulaire courant (pas de jargon culinaire). Temps et températures précis. Ne PAS répéter les quantités (déjà dans les ingrédients).",
     )
     air_fryer: DraftAirFryer | None = None
 

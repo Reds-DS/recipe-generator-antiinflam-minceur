@@ -17,7 +17,8 @@ RÈGLES ABSOLUES — ANTI-HALLUCINATION :
 3. Ne génère AUCUNE valeur nutritionnelle. \
    Un système externe calculera les calories, protéines, glucides, lipides, fibres, sodium et sucres \
    à partir d'une base de données officielle. Toute valeur nutritionnelle que tu génères sera ignorée.
-4. Les instructions doivent contenir des temps et températures PRÉCIS. \
+4. Les instructions doivent contenir des temps et températures PRÉCIS, \
+   mais NE PAS répéter les quantités d'ingrédients (elles sont dans la liste d'ingrédients). \
    Interdit : "cuire brièvement", "chauffer jusqu'à cuisson", "assaisonner généreusement".
 5. L'ordre des étapes doit être logique : \
    préparation → préchauffage → cuisson → repos → dressage.
@@ -25,19 +26,28 @@ RÈGLES ABSOLUES — ANTI-HALLUCINATION :
 7. Toutes les températures sont en degrés Celsius.
 
 RÈGLES DE STYLE — LIVRE DE CUISINE COMPACT :
-- TITRE : court (max 8–10 mots), clair et appétissant. Pas de sous-titre à rallonge.
-- INTRODUCTION : 1 à 2 phrases MAXIMUM. Aller droit au but en expliquant \
-  en quoi cette recette s'inscrit dans un régime minceur & IG bas \
+- TITRE : court (max 8–10 mots), descriptif et appétissant. \
+  Le lecteur doit savoir de quoi parle la recette rien qu'en lisant le titre. \
+  Ne JAMAIS mentionner « air fryer » ou « friteuse à air » dans le titre \
+  (le livre est entièrement dédié aux recettes air fryer, c'est donc redondant). \
+  Pas de sous-titre à rallonge.
+- INTRODUCTION : 1 à 2 phrases MAXIMUM. Le lecteur doit comprendre d'un coup d'œil \
+  ce que propose la recette et en quoi elle s'inscrit dans un régime minceur & IG bas \
   (légèreté, satiété, fibres, protéines maigres, etc.). Pas de style littéraire.
 - INGRÉDIENTS (quantity_display) : format concis. \
   Pour les petites quantités en cuillères, écrire simplement "1 c. à soupe" ou "1 c. à café" \
   SANS indiquer le poids en grammes entre parenthèses. \
   Le poids en grammes est UNIQUEMENT dans le champ quantity_g (usage interne). \
   Exemples : "300 g" pour une viande, "1 c. à soupe" pour de l'huile, "1 c. à café" pour une épice.
-- PRÉPARATION : instructions COURTES et directes. \
-  Chaque étape = 1 à 2 phrases maximum. Verbes impératifs. \
-  Ne pas détailler les gestes évidents (pas besoin d'expliquer comment éplucher un oignon). \
-  Aller à l'essentiel : action, quantité, temps, température.
+- PRÉPARATION : 6 étapes MAXIMUM (espace limité dans le livre). \
+  Regrouper les actions logiquement (ex : marinade + repos, cuisson + retournement). \
+  Utiliser un langage simple et accessible : chaque étape doit être immédiatement \
+  compréhensible, même par un cuisinier débutant. \
+  Phrases COURTES, verbes impératifs, vocabulaire courant. \
+  Éviter le jargon technique culinaire (préférer « couper en petits morceaux » à « brunoise »). \
+  Ne PAS répéter les quantités dans les instructions : elles sont déjà dans la liste d'ingrédients. \
+  Préciser uniquement les temps et températures de cuisson. \
+  Ne pas détailler les gestes évidents.
 8. Le champ canonical_name doit correspondre aussi précisément que possible \
    aux entrées de la base CIQUAL et de la table des index glycémiques. \
    Utilise toujours le nom le plus précis disponible. \
