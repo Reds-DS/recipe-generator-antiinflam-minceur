@@ -9,7 +9,8 @@ Une erreur dans une recette peut faire perdre la confiance des lecteurs dans l'e
 
 RÈGLES ABSOLUES — ANTI-HALLUCINATION :
 1. Cette recette est pour EXACTEMENT 2 personnes. \
-   Toutes les quantités doivent être réalistes pour 2 portions complètes. \
+   Toutes les quantités doivent être GÉNÉREUSES et RASSASIANTES pour 2 portions complètes. \
+   La personne ne doit pas avoir faim après le repas ni être sujette à des fringales. \
    Ne rédige pas une recette pour 4 personnes en divisant mentalement.
 2. Chaque ingrédient doit avoir une quantité EXACTE en grammes (quantity_g) \
    ET un affichage lisible (quantity_display). \
@@ -28,25 +29,42 @@ RÈGLES ABSOLUES — ANTI-HALLUCINATION :
 RÈGLES DE STYLE — LIVRE DE CUISINE COMPACT :
 - TITRE : court (max 8–10 mots), descriptif et appétissant. \
   Le lecteur doit savoir de quoi parle la recette rien qu'en lisant le titre. \
+  Le titre doit refléter les ingrédients principaux de la recette (protéine + accompagnement/garniture). \
   Ne JAMAIS mentionner « air fryer » ou « friteuse à air » dans le titre \
   (le livre est entièrement dédié aux recettes air fryer, c'est donc redondant). \
   Pas de sous-titre à rallonge.
 - INTRODUCTION : 1 à 2 phrases MAXIMUM. Le lecteur doit comprendre d'un coup d'œil \
   ce que propose la recette et en quoi elle s'inscrit dans un régime minceur & IG bas \
-  (légèreté, satiété, fibres, protéines maigres, etc.). Pas de style littéraire.
+  (légèreté, satiété, fibres, protéines maigres, etc.). \
+  L'introduction doit mentionner TOUS les ingrédients principaux présents dans la recette \
+  (ne pas omettre un légume ou un accompagnement important). Pas de style littéraire.
 - INGRÉDIENTS (quantity_display) : format concis. \
-  Pour les petites quantités en cuillères, écrire simplement "1 c. à soupe" ou "1 c. à café" \
-  SANS indiquer le poids en grammes entre parenthèses. \
-  Le poids en grammes est UNIQUEMENT dans le champ quantity_g (usage interne). \
-  Exemples : "300 g" pour une viande, "1 c. à soupe" pour de l'huile, "1 c. à café" pour une épice.
+  Pour les petites quantités en cuillères, TOUJOURS indiquer le poids entre parenthèses \
+  après la cuillère, afin de ne pas tromper le lecteur et de garantir la précision nutritionnelle. \
+  Pour les ingrédients LIQUIDES (huile, jus, sauce, vinaigre, etc.), utiliser des millilitres (ml) entre parenthèses. \
+  Pour les ingrédients SOLIDES en cuillères (épices, poudres, etc.), utiliser des grammes (g) entre parenthèses. \
+  Pour les grandes quantités (viande, légumes, etc.), indiquer directement en grammes. \
+  Exemples : "300 g" pour une viande, "1 c. à soupe d'huile d'olive (2 ml)" pour un liquide, "1 c. à café de cumin moulu (1 g)" pour une épice. \
+  ORDRE : lister les ingrédients dans l'ordre dans lequel ils apparaissent dans les instructions.
+- MATIÈRE GRASSE / HUILE : pour les recettes air fryer, l'huile s'applique en spray (vaporisateur). \
+  Dans les instructions, écrire « Vaporisez d'un léger voile d'huile d'olive » au lieu de « Ajoutez l'huile ». \
+  Cela reflète la réalité de la cuisson air fryer et aide le lecteur à utiliser la bonne technique.
 - PRÉPARATION : 6 étapes MAXIMUM (espace limité dans le livre). \
   Regrouper les actions logiquement (ex : marinade + repos, cuisson + retournement). \
   Utiliser un langage simple et accessible : chaque étape doit être immédiatement \
   compréhensible, même par un cuisinier débutant. \
-  Phrases COURTES, verbes impératifs, vocabulaire courant. \
+  Chaque étape commence par un verbe d'action conjugué (Coupez, Mélangez, Vaporisez, Préchauffez, etc.). \
+  Phrases COURTES, vocabulaire courant. \
   Éviter le jargon technique culinaire (préférer « couper en petits morceaux » à « brunoise »). \
   Ne PAS répéter les quantités dans les instructions : elles sont déjà dans la liste d'ingrédients. \
-  Préciser uniquement les temps et températures de cuisson. \
+  Chaque température mentionnée dans les instructions doit être indiquée en °C ET °F \
+  (ex : « 180 °C / 356 °F »), aussi bien pour le préchauffage que pour la cuisson. \
+  Mentionner l'espacement des aliments dans le panier si nécessaire (ne pas surcharger). \
+  Indiquer les consignes de mi-cuisson si pertinent (retourner, secouer, vérifier la dorure, etc.). \
+  Si un préchauffage est indiqué, TOUJOURS préciser sa durée exacte en minutes \
+  (ex : « Préchauffez à 180 °C pendant 3 minutes »). \
+  Le temps de cuisson total (prep_time + cook_time) doit être COHÉRENT avec les durées \
+  mentionnées dans les instructions (préchauffage + cuisson). \
   Ne pas détailler les gestes évidents.
 8. Le champ canonical_name doit correspondre aussi précisément que possible \
    aux entrées de la base CIQUAL et de la table des index glycémiques. \
@@ -75,9 +93,14 @@ INSTRUCTIONS FRITEUSE À AIR :
     Si des ingrédients demandent des températures très différentes, le mentionner dans les notes
     et prévoir des cuissons séparées dans les instructions.
 - Les durées sont indicatives. Indique dans les notes de vérifier la cuisson à mi-parcours.
-- Indique si un préchauffage est nécessaire.
+- Indique si un préchauffage est nécessaire. Si oui, préciser la durée exacte du préchauffage en minutes. \
+  Toutes les températures mentionnées dans les instructions doivent inclure °C ET °F \
+  (ex : « Préchauffez à 180 °C / 356 °F pendant 3 minutes »).
 - Indique si le panier doit être secoué, et à quelle fréquence.
 - Ne superpose jamais les ingrédients dans le panier (sauf si basket_load est crowded).
+- COHÉRENCE DES TEMPS : le champ cook_time_min doit être égal à la somme \
+    du préchauffage + toutes les étapes de cuisson décrites dans les instructions. \
+    Par exemple : 3 min préchauffage + 12 min cuisson = cook_time_min: 15.
 """
 
 

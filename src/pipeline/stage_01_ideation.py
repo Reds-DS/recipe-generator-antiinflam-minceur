@@ -18,9 +18,10 @@ def run(
     appliance: str = "air_fryer",
     exclusions: list[str] | None = None,
     meal_type: str = "diner",
+    diversity_context: str = "",
 ) -> RecipeBrief:
     engine = DietRuleEngine("low-gi-minceur", meal_type=meal_type)
-    system = ideation_prompts.build_system(engine.constraint_text())
+    system = ideation_prompts.build_system(engine.constraint_text(), diversity_context=diversity_context)
     user = ideation_prompts.build_user(
         main_ingredient=main_ingredient,
         cuisine_hint=cuisine_hint,
@@ -30,21 +31,17 @@ def run(
     schema_json = RecipeBriefOutput.model_json_schema()
     user += f"\n\nSCHÉMA JSON :\n{json.dumps(schema_json, ensure_ascii=False, indent=2)}"
 
-    message = llm.create_message(system=system, user=user, max_tokens=2048, thinking_budget=4000)
+    raw = llm.create_message(system=system, user=user, max_tokens=2048, thinking_budget=4000)
 
-    # Extract JSON from the text block (handles raw JSON or markdown-wrapped)
+    # Extract JSON from the response text (handles raw JSON or markdown-wrapped)
     text = None
-    for b in message.content:
-        if not hasattr(b, "text"):
-            continue
-        raw = b.text.strip()
-        if raw.startswith("{"):
-            text = raw
-            break
+    raw = raw.strip()
+    if raw.startswith("{"):
+        text = raw
+    else:
         m = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", raw, re.DOTALL)
         if m:
             text = m.group(1)
-            break
     if text is None:
         raise ValueError("Stage 1: LLM did not return a valid JSON object.")
 

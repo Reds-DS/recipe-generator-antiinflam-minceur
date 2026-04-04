@@ -22,8 +22,11 @@ CONTRAINTES ABSOLUES :
 """
 
 
-def build_system(diet_constraint_text: str) -> str:
-    return f"{SYSTEM_STATIC}\n\nRÈGLES DIÉTÉTIQUES :\n{diet_constraint_text}"
+def build_system(diet_constraint_text: str, diversity_context: str = "") -> str:
+    prompt = f"{SYSTEM_STATIC}\n\nRÈGLES DIÉTÉTIQUES :\n{diet_constraint_text}"
+    if diversity_context:
+        prompt += f"\n{diversity_context}"
+    return prompt
 
 
 def build_user(

@@ -15,10 +15,10 @@ VALID_MEAL_TYPES: tuple[str, ...] = ("petit-dejeuner", "dejeuner", "collation", 
 
 # Per-serving thresholds (1 person out of 2)
 MINCEUR_THRESHOLDS: dict[str, dict[str, float]] = {
-    "petit-dejeuner": {"calorie_max": 350, "fat_max": 12, "protein_min": 10, "fiber_min": 3},
-    "dejeuner":       {"calorie_max": 550, "fat_max": 20, "protein_min": 20, "fiber_min": 5},
-    "collation":      {"calorie_max": 200, "fat_max":  7, "protein_min":  5, "fiber_min": 2},
-    "diner":          {"calorie_max": 500, "fat_max": 18, "protein_min": 15, "fiber_min": 4},
+    "petit-dejeuner": {"calorie_max": 400, "fat_max": 12, "protein_min": 10, "fiber_min": 3},
+    "dejeuner":       {"calorie_max": 600, "fat_max": 20, "protein_min": 20, "fiber_min": 5},
+    "collation":      {"calorie_max": 250, "fat_max":  7, "protein_min":  5, "fiber_min": 2},
+    "diner":          {"calorie_max": 550, "fat_max": 18, "protein_min": 15, "fiber_min": 4},
 }
 
 

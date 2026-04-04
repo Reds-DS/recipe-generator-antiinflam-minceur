@@ -5,6 +5,7 @@ from rich.console import Console
 
 from src.cooking.quantity_checker import build_correction_prompt as build_quantity_correction
 from src.cooking.quantity_checker import check_quantities
+from src.dedup.checker import check_diversity, get_existing_summary
 from src.models.recipe import Recipe, RecipeLog, StageLogEntry
 from src.pipeline import (
     stage_01_ideation,
@@ -35,15 +36,36 @@ def generate(
         exclusions=exclusions or [],
     )
 
-    # Stage 1 — Ideation
-    with console.status("[bold cyan]Étape 1/6 — Idéation..."):
-        brief = stage_01_ideation.run(
-            main_ingredient=main_ingredient,
-            cuisine_hint=cuisine_hint,
-            appliance=appliance,
-            exclusions=exclusions,
-            meal_type=meal_type,
-        )
+    # Approach A — Build diversity context from existing recipes
+    existing_summary = get_existing_summary()
+    diversity_context = existing_summary.to_prompt_block()
+
+    # Stage 1 — Ideation (with diversity-aware retry loop — Approach C)
+    MAX_DIVERSITY_RETRIES = 3
+    brief = None
+    for diversity_attempt in range(1, MAX_DIVERSITY_RETRIES + 1):
+        with console.status(f"[bold cyan]Étape 1/6 — Idéation (tentative {diversity_attempt})..."):
+            brief = stage_01_ideation.run(
+                main_ingredient=main_ingredient,
+                cuisine_hint=cuisine_hint,
+                appliance=appliance,
+                exclusions=exclusions,
+                meal_type=meal_type,
+                diversity_context=diversity_context,
+            )
+
+        # Approach C — Post-ideation diversity gate
+        div_result = check_diversity(brief.main_ingredient, brief.ingredients_sketch)
+        if div_result.is_diverse:
+            break
+        console.print(f"[yellow]⚠ Diversité insuffisante (tentative {diversity_attempt}) : {div_result.reason}[/yellow]")
+        if diversity_attempt < MAX_DIVERSITY_RETRIES:
+            # Reinforce diversity in next attempt by adding the rejection reason
+            diversity_context = existing_summary.to_prompt_block() + (
+                f"\n\nTENTATIVE PRÉCÉDENTE REJETÉE : {div_result.reason}"
+            )
+
+    assert brief is not None
     console.print(f"[green]✓[/green] Idée : [bold]{brief.title_candidate}[/bold]")
     rlog.stages.append(StageLogEntry(
         stage="ideation",
@@ -55,6 +77,7 @@ def generate(
             "flavour_profile": brief.flavour_profile,
             "cuisine_style": brief.cuisine_style,
             "ingredients_sketch": brief.ingredients_sketch,
+            "diversity_attempts": diversity_attempt,
         },
     ))
 
@@ -69,7 +92,7 @@ def generate(
             draft = stage_02_draft.run(brief, correction_feedback=correction_feedback)
 
         # Stage 2b — Quantity plausibility check (blocking, before expensive stages)
-        qty_result = check_quantities(draft)
+        qty_result = check_quantities(draft, meal_type=meal_type)
 
         # Stage 3a — Diet validation (Layer 1 only, pre-nutrition)
         pre_report = stage_03_diet_check.run_pre_nutrition(draft)
@@ -184,7 +207,7 @@ def generate(
 
     # Stage 5 — Cooking validation
     with console.status("[bold cyan]Étape 5/6 — Validation de la cuisson..."):
-        draft, cooking_warnings, corrections = stage_05_cooking.run(draft)
+        draft, cooking_warnings, corrections = stage_05_cooking.run(draft, meal_type=meal_type)
 
     all_warnings.extend(cooking_warnings)
     for c in corrections:

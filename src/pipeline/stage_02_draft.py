@@ -67,14 +67,10 @@ def run(brief: RecipeBrief, correction_feedback: str = "") -> RecipeDraft:
 
     last_error: Exception | None = None
     for attempt in range(1, MAX_RETRIES + 2):
-        message = llm.create_message(
+        text = llm.create_message(
             system=system, user=user, max_tokens=4096, thinking_budget=8000
         )
-        text = next(
-            (b.text for b in message.content if hasattr(b, "text") and "{" in b.text),
-            None,
-        )
-        if text is None:
+        if "{" not in text:
             last_error = ValueError(f"Stage 2 (attempt {attempt}): No JSON in LLM response.")
             continue
 

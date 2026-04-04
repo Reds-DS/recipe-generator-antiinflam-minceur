@@ -18,19 +18,14 @@ def run(draft: RecipeDraft, nutrition: NutritionInfo) -> Recipe:
         FormattedRecipeOutput.model_json_schema(), ensure_ascii=False, indent=2
     )
     user = format_prompts.build_user(draft.intro, draft.instructions, schema_json)
-    message = llm.create_message(
+    text = llm.create_message(
         system=format_prompts.SYSTEM, user=user, max_tokens=2048, thinking_budget=2000
-    )
-
-    text = next(
-        (b.text for b in message.content if hasattr(b, "text") and "{" in b.text),
-        None,
     )
 
     intro = draft.intro
     instructions = draft.instructions
 
-    if text is not None:
+    if "{" in text:
         start = text.find("{")
         end = text.rfind("}") + 1
         try:

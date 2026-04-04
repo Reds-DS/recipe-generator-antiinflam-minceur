@@ -115,7 +115,18 @@ def _generate_one(
             )
         else:
             console.print(f"[dim]Log écrit : {log_path}[/dim]")
-        dedup.register(recipe)
+        # Extract ideation metadata for diversity tracking
+        ideation_details = {}
+        for stage in rlog.stages:
+            if stage.stage == "ideation":
+                ideation_details = stage.details
+                break
+        dedup.register(
+            recipe,
+            main_ingredient=ideation_details.get("main_ingredient", ""),
+            cuisine_style=ideation_details.get("cuisine_style", ""),
+            ingredients_sketch=ideation_details.get("ingredients_sketch", []),
+        )
 
     return True
 

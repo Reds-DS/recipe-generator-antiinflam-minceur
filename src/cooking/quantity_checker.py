@@ -8,15 +8,22 @@ from src.models.recipe import Ingredient, RecipeDraft
 
 SERVINGS = 2
 
-# Per-person bounds (grams or ml)
-_BOUNDS = {
+# Per-person bounds (grams), shared across all meal types
+_BOUNDS_COMMON = {
     "sel": (0, 5),
     "sauce soja": (0, 30),
     "huile": (0, 15),
     "beurre": (0, 15),
-    "protein": (80, 250),
-    "total_raw": (300, 800),
 }
+
+# Per-person bounds by meal type: (protein_min, protein_max, total_raw_min, total_raw_max)
+_BOUNDS_BY_MEAL = {
+    "petit-dejeuner": {"protein": (0, 150),  "total_raw": (200, 500)},
+    "dejeuner":       {"protein": (100, 300), "total_raw": (400, 900)},
+    "collation":      {"protein": (0, 100),  "total_raw": (100, 400)},
+    "diner":          {"protein": (100, 300), "total_raw": (400, 900)},
+}
+_DEFAULT_MEAL_BOUNDS = {"protein": (100, 300), "total_raw": (400, 900)}
 
 _PROTEIN_KEYWORDS = [
     "poulet", "poisson", "boeuf", "veau", "agneau", "porc", "crevette",
@@ -43,8 +50,9 @@ def _classify(ingredient: Ingredient) -> str | None:
     return None
 
 
-def check_quantities(draft: RecipeDraft) -> QuantityCheckResult:
+def check_quantities(draft: RecipeDraft, meal_type: str = "diner") -> QuantityCheckResult:
     warnings: list[str] = []
+    meal_bounds = _BOUNDS_BY_MEAL.get(meal_type, _DEFAULT_MEAL_BOUNDS)
 
     total_raw_g = sum(i.quantity_g for i in draft.ingredients)
     total_protein_g = sum(
@@ -62,11 +70,11 @@ def check_quantities(draft: RecipeDraft) -> QuantityCheckResult:
     per_person_oil = total_oil_g / SERVINGS
     per_person_salt = total_salt_g / SERVINGS
 
-    lo, hi = _BOUNDS["total_raw"]
+    lo, hi = meal_bounds["total_raw"]
     if per_person_raw < lo:
         warnings.append(
             f"Poids brut total trop faible : {total_raw_g:.0f}g pour 2 personnes "
-            f"({per_person_raw:.0f}g/pers, minimum attendu {lo}g/pers)."
+            f"({per_person_raw:.0f}g/pers, minimum attendu {lo}g/pers pour {meal_type})."
         )
     if per_person_raw > hi:
         warnings.append(
@@ -75,11 +83,11 @@ def check_quantities(draft: RecipeDraft) -> QuantityCheckResult:
         )
 
     if total_protein_g > 0:
-        lo, hi = _BOUNDS["protein"]
+        lo, hi = meal_bounds["protein"]
         if per_person_protein < lo:
             warnings.append(
                 f"Quantité de protéine faible : {per_person_protein:.0f}g/pers "
-                f"(minimum attendu {lo}g/pers)."
+                f"(minimum attendu {lo}g/pers pour {meal_type})."
             )
         if per_person_protein > hi:
             warnings.append(
@@ -87,16 +95,16 @@ def check_quantities(draft: RecipeDraft) -> QuantityCheckResult:
                 f"(maximum attendu {hi}g/pers). Vérifier si la recette est pour 4 personnes."
             )
 
-    if per_person_oil > _BOUNDS["huile"][1]:
+    if per_person_oil > _BOUNDS_COMMON["huile"][1]:
         warnings.append(
             f"Quantité d'huile/matière grasse élevée : {per_person_oil:.0f}g/pers "
-            f"(maximum recommandé {_BOUNDS['huile'][1]}g/pers)."
+            f"(maximum recommandé {_BOUNDS_COMMON['huile'][1]}g/pers)."
         )
 
-    if per_person_salt > _BOUNDS["sel"][1]:
+    if per_person_salt > _BOUNDS_COMMON["sel"][1]:
         warnings.append(
             f"Quantité de sel/sauce salée élevée : {per_person_salt:.1f}g/pers "
-            f"(maximum recommandé {_BOUNDS['sel'][1]}g/pers)."
+            f"(maximum recommandé {_BOUNDS_COMMON['sel'][1]}g/pers)."
         )
 
     return QuantityCheckResult(passed=len(warnings) == 0, warnings=warnings)

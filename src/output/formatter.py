@@ -7,6 +7,7 @@ from datetime import datetime
 from pathlib import Path
 
 from src.models.recipe import Recipe, RecipeLog, StageLogEntry
+from src.output.cooking_time_parser import extract_total_cooking_time
 
 
 def to_json(recipe: Recipe) -> str:
@@ -23,35 +24,15 @@ def to_markdown(recipe: Recipe) -> str:
     lines.append(recipe.intro)
     lines.append("")
 
-    lines.append("## Informations")
-    lines.append(f"- **Portions :** {recipe.servings} personnes")
-    lines.append(f"- **Préparation :** {recipe.prep_time_min} min")
-    lines.append(f"- **Cuisson :** {recipe.cook_time_min} min")
-    lines.append(f"- **Régime :** {', '.join(recipe.diet_tags)}")
-    lines.append("")
+    cook_time = extract_total_cooking_time(
+        recipe.instructions, fallback=recipe.cook_time_min
+    )
 
-    if af:
-        lines.append("## Réglages friteuse à air")
-        lines.append(f"- **Température :** {af.temperature_c}°C / {af.temperature_f}°F")
-        if af.cooking_time_max_min is not None:
-            lines.append(
-                f"- **Durée :** {af.cooking_time_min}–{af.cooking_time_max_min} min "
-                f"(vérifier à {af.cooking_time_min} min)"
-            )
-        else:
-            lines.append(f"- **Durée :** {af.cooking_time_min} min")
-        lines.append(f"- **Préchauffage :** {'Oui' if af.preheat_required else 'Non'}")
-        if af.basket_load:
-            label = "Couche unique" if af.basket_load == "single_layer" else "Panier chargé"
-            lines.append(f"- **Charge panier :** {label}")
-        if af.shake_interval_min:
-            lines.append(f"- **Secouer :** toutes les {af.shake_interval_min} min")
-        if af.notes:
-            lines.append(f"- **Notes :** {af.notes}")
-        lines.append(
-            "\n> *Temps et températures indicatifs — vérifier la cuisson à mi-parcours.*"
-        )
-        lines.append("")
+    lines.append("## Informations")
+    lines.append(f"- **Cuisson :** {cook_time} min")
+    lines.append(f"- **Préparation :** {recipe.prep_time_min} min")
+    lines.append(f"- **Portions :** {recipe.servings} personnes")
+    lines.append("")
 
     lines.append("## Ingrédients")
     for ing in recipe.ingredients:

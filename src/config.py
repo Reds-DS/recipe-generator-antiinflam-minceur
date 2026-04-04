@@ -18,8 +18,10 @@ GI_TABLE = DATA_DIR / "glycemic_index_table.json"
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
 
-    anthropic_api_key: str
-    llm_model: str = "claude-opus-4-6"
+    llm_provider: str = "google"  # "google" or "anthropic"
+    google_api_key: str = ""
+    anthropic_api_key: str = ""
+    llm_model: str = "gemini-3.1-pro-preview"
 
 
 settings = Settings()  # type: ignore[call-arg]

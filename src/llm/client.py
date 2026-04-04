@@ -1,31 +1,73 @@
 import anthropic
+from google import genai
+from google.genai.types import GenerateContentConfig
 from tenacity import retry, stop_after_attempt, wait_exponential
 
 from src.config import settings
 
-_client: anthropic.Anthropic | None = None
+# ── Singletons ──────────────────────────────────────────────
+
+_anthropic_client: anthropic.Anthropic | None = None
+_google_client: genai.Client | None = None
 
 
-def get_client() -> anthropic.Anthropic:
-    global _client
-    if _client is None:
-        _client = anthropic.Anthropic(api_key=settings.anthropic_api_key)
-    return _client
+def _get_anthropic() -> anthropic.Anthropic:
+    global _anthropic_client
+    if _anthropic_client is None:
+        _anthropic_client = anthropic.Anthropic(api_key=settings.anthropic_api_key)
+    return _anthropic_client
 
 
-@retry(stop=stop_after_attempt(3), wait=wait_exponential(min=2, max=10))
-def create_message(
-    system: str,
-    user: str,
-    max_tokens: int = 4096,
-    thinking_budget: int = 8000,
-) -> anthropic.types.Message:
-    """Call Claude with adaptive thinking."""
-    client = get_client()
-    return client.messages.create(
+def _get_google() -> genai.Client:
+    global _google_client
+    if _google_client is None:
+        _google_client = genai.Client(api_key=settings.google_api_key)
+    return _google_client
+
+
+# ── Provider-specific calls ─────────────────────────────────
+
+def _call_anthropic(system: str, user: str, max_tokens: int, thinking_budget: int) -> str:
+    client = _get_anthropic()
+    message = client.messages.create(
         model=settings.llm_model,
         max_tokens=max_tokens + thinking_budget,
         thinking={"type": "adaptive"},
         system=system,
         messages=[{"role": "user", "content": user}],
     )
+    for block in message.content:
+        if hasattr(block, "text"):
+            return block.text
+    raise ValueError("Anthropic response contained no text block.")
+
+
+def _call_google(system: str, user: str, max_tokens: int, thinking_budget: int) -> str:
+    client = _get_google()
+    response = client.models.generate_content(
+        model=settings.llm_model,
+        contents=user,
+        config=GenerateContentConfig(
+            system_instruction=system,
+            response_mime_type="application/json",
+            max_output_tokens=max_tokens + thinking_budget,
+        ),
+    )
+    if response.text is None:
+        raise ValueError("Google response contained no text.")
+    return response.text
+
+
+# ── Unified entry point ─────────────────────────────────────
+
+@retry(stop=stop_after_attempt(5), wait=wait_exponential(min=10, max=60))
+def create_message(
+    system: str,
+    user: str,
+    max_tokens: int = 4096,
+    thinking_budget: int = 8000,
+) -> str:
+    """Call the configured LLM and return the response text."""
+    if settings.llm_provider == "anthropic":
+        return _call_anthropic(system, user, max_tokens, thinking_budget)
+    return _call_google(system, user, max_tokens, thinking_budget)

@@ -7,7 +7,7 @@ from src.cooking.validator import validate_cooking
 from src.models.recipe import AirFryerSettings, RecipeDraft
 
 
-def run(draft: RecipeDraft) -> tuple[RecipeDraft, list[str], list[str]]:
+def run(draft: RecipeDraft, meal_type: str = "diner") -> tuple[RecipeDraft, list[str], list[str]]:
     """
     Returns (updated_draft, all_warnings, corrections).
     The returned draft has corrected AirFryerSettings if any corrections were made.
@@ -28,7 +28,7 @@ def run(draft: RecipeDraft) -> tuple[RecipeDraft, list[str], list[str]]:
         )
 
     # Quantity plausibility
-    qty_result = check_quantities(updated_draft)
+    qty_result = check_quantities(updated_draft, meal_type=meal_type)
     all_warnings.extend(qty_result.warnings)
 
     return updated_draft, all_warnings, corrections

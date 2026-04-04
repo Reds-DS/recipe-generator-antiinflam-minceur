@@ -32,7 +32,7 @@ class DraftIngredient(BaseModel):
     name: str = Field(description="Nom en français tel qu'il apparaît dans la recette")
     canonical_name: str = Field(description="Nom normalisé pour la recherche CIQUAL")
     quantity_g: float = Field(gt=0, description="Quantité en grammes (toujours en grammes)")
-    quantity_display: str = Field(description="Quantité lisible ex: '300 g', '1 c. à soupe', '1 c. à café'. Pas de grammes entre parenthèses pour les cuillères.")
+    quantity_display: str = Field(description="Quantité lisible. Liquides en cuillères: '1 c. à soupe d'huile d'olive (2 ml)'. Solides en cuillères: '1 c. à café de cumin (1 g)'. Grandes quantités: '300 g'.")
     preparation: str | None = Field(None, description="Ex: émincé, haché finement, coupé en dés")
     cut_type: Literal["cubes_petits", "lamelles", "standard", "epais", "entier"] | None = Field(
         None,
@@ -61,9 +61,9 @@ class DraftAirFryer(BaseModel):
 
 class RecipeDraftOutput(BaseModel):
     """Strict schema for Stage 2 LLM output. Nutrition fields are absent by design."""
-    title: str = Field(description="Titre court (max 8-10 mots), descriptif et appétissant. Le lecteur doit comprendre le contenu de la recette. Ne jamais mentionner 'air fryer'.")
+    title: str = Field(description="Titre court (max 8-10 mots), descriptif et appétissant. Doit refléter les ingrédients principaux (protéine + accompagnement). Ne jamais mentionner 'air fryer'.")
     intro: str = Field(
-        description="1-2 phrases max. Le lecteur doit comprendre d'un coup d'œil ce que propose la recette et en quoi elle est adaptée à un régime minceur & IG bas."
+        description="1-2 phrases max. Doit mentionner TOUS les ingrédients principaux de la recette et expliquer en quoi elle est adaptée à un régime minceur & IG bas."
     )
     servings: Literal[2] = 2
     prep_time_min: int = Field(gt=0)
@@ -72,7 +72,7 @@ class RecipeDraftOutput(BaseModel):
     instructions: list[str] = Field(
         min_length=3,
         max_length=6,
-        description="6 étapes maximum. Langage simple et accessible, compréhensible par un débutant. Phrases courtes, verbes impératifs, vocabulaire courant (pas de jargon culinaire). Temps et températures précis. Ne PAS répéter les quantités (déjà dans les ingrédients).",
+        description="6 étapes maximum. Chaque étape commence par un verbe d'action (Coupez, Mélangez, Vaporisez...). Températures toujours en °C ET °F (ex: 180 °C / 356 °F). Langage simple. Mentionner espacement panier et mi-cuisson si pertinent. Ne PAS répéter les quantités.",
     )
     air_fryer: DraftAirFryer | None = None
 
