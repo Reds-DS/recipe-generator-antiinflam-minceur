@@ -12,7 +12,7 @@ class BriefIngredient(BaseModel):
 
 
 class RecipeBriefOutput(BaseModel):
-    title_candidate: str = Field(description="Titre proposé pour la recette")
+    title_candidate: str = Field(description="Titre court (max 8-10 mots), clair et appétissant")
     main_ingredient: str
     cuisine_style: str = Field(description="Ex: méditerranéen, asiatique, français classique")
     technique: str = Field(description="Principale technique de cuisson")
@@ -32,7 +32,7 @@ class DraftIngredient(BaseModel):
     name: str = Field(description="Nom en français tel qu'il apparaît dans la recette")
     canonical_name: str = Field(description="Nom normalisé pour la recherche CIQUAL")
     quantity_g: float = Field(gt=0, description="Quantité en grammes (toujours en grammes)")
-    quantity_display: str = Field(description="Quantité lisible ex: '200 g', '2 c. à soupe (30 ml)'")
+    quantity_display: str = Field(description="Quantité lisible ex: '300 g', '1 c. à soupe', '1 c. à café'. Pas de grammes entre parenthèses pour les cuillères.")
     preparation: str | None = Field(None, description="Ex: émincé, haché finement, coupé en dés")
     cut_type: Literal["cubes_petits", "lamelles", "standard", "epais", "entier"] | None = Field(
         None,
@@ -61,9 +61,9 @@ class DraftAirFryer(BaseModel):
 
 class RecipeDraftOutput(BaseModel):
     """Strict schema for Stage 2 LLM output. Nutrition fields are absent by design."""
-    title: str
+    title: str = Field(description="Titre court (max 8-10 mots), clair et appétissant")
     intro: str = Field(
-        description="Introduction de 2-3 phrases, ton chaleureux, sans allégations nutritionnelles"
+        description="1-2 phrases max, droit au but : en quoi cette recette est adaptée à un régime minceur & IG bas"
     )
     servings: Literal[2] = 2
     prep_time_min: int = Field(gt=0)
@@ -71,12 +71,12 @@ class RecipeDraftOutput(BaseModel):
     ingredients: list[DraftIngredient] = Field(min_length=4, max_length=15)
     instructions: list[str] = Field(
         min_length=3,
-        description="Étapes ordonnées, chacune avec des quantités et temps précis",
+        description="Étapes courtes (1-2 phrases chacune), verbes impératifs, quantités et temps précis. Aller à l'essentiel.",
     )
     air_fryer: DraftAirFryer | None = None
 
 
 class FormattedRecipeOutput(BaseModel):
     """Stage 6 output — only prose fields are rewritten."""
-    intro: str = Field(description="Introduction polie, 3-4 phrases")
-    instructions: list[str] = Field(description="Étapes reformulées, verbes impératifs, temps précis")
+    intro: str = Field(description="1-2 phrases max, droit au but sur le côté minceur & IG bas")
+    instructions: list[str] = Field(description="Étapes courtes (1-2 phrases), verbes impératifs, temps précis")

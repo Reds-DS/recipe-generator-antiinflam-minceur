@@ -12,8 +12,8 @@ SERVINGS = 2
 _BOUNDS = {
     "sel": (0, 5),
     "sauce soja": (0, 30),
-    "huile": (0, 30),
-    "beurre": (0, 30),
+    "huile": (0, 15),
+    "beurre": (0, 15),
     "protein": (80, 250),
     "total_raw": (300, 800),
 }
@@ -68,7 +68,7 @@ def check_quantities(draft: RecipeDraft) -> QuantityCheckResult:
             f"Poids brut total trop faible : {total_raw_g:.0f}g pour 2 personnes "
             f"({per_person_raw:.0f}g/pers, minimum attendu {lo}g/pers)."
         )
-    if per_person_raw > hi * 2:
+    if per_person_raw > hi:
         warnings.append(
             f"Poids brut total suspect : {total_raw_g:.0f}g pour 2 personnes "
             f"({per_person_raw:.0f}g/pers). La recette a peut-être été écrite pour 4 personnes."
@@ -81,7 +81,7 @@ def check_quantities(draft: RecipeDraft) -> QuantityCheckResult:
                 f"Quantité de protéine faible : {per_person_protein:.0f}g/pers "
                 f"(minimum attendu {lo}g/pers)."
             )
-        if per_person_protein > hi * 2:
+        if per_person_protein > hi:
             warnings.append(
                 f"Quantité de protéine suspecte : {per_person_protein:.0f}g/pers "
                 f"(maximum attendu {hi}g/pers). Vérifier si la recette est pour 4 personnes."

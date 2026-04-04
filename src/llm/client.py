@@ -20,12 +20,12 @@ def create_message(
     max_tokens: int = 4096,
     thinking_budget: int = 8000,
 ) -> anthropic.types.Message:
-    """Call Claude with extended thinking enabled."""
+    """Call Claude with adaptive thinking."""
     client = get_client()
     return client.messages.create(
         model=settings.llm_model,
         max_tokens=max_tokens + thinking_budget,
-        thinking={"type": "enabled", "budget_tokens": thinking_budget},
+        thinking={"type": "adaptive"},
         system=system,
         messages=[{"role": "user", "content": user}],
     )

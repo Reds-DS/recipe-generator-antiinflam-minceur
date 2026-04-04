@@ -245,42 +245,91 @@ def lookup(
     return None, "not_found"
 
 
-def _search(conn: sqlite3.Connection, name: str, method_keyword: str) -> tuple | None:
-    query = """
-        SELECT alim_code, name_fr, calories_kcal, protein_g, carbs_g,
-               fat_g, fiber_g, sodium_mg, sugar_g
-        FROM ciqual
-        WHERE name_fr_lower LIKE ? AND name_fr_lower LIKE ?
-        ORDER BY LENGTH(name_fr)
-        LIMIT 1
+_STOPWORDS = {"de", "du", "des", "le", "la", "les", "l", "d", "et", "ou", "à", "au", "aux", "en", "un", "une"}
+
+# Qualifiers the LLM may add that CIQUAL often omits — dropped during relaxation
+_QUALIFIER_WORDS = {"sans", "avec", "entier", "entière", "frais", "fraîche", "poule", "vierge", "extra"}
+
+_SELECT_COLS = """SELECT alim_code, name_fr, calories_kcal, protein_g, carbs_g,
+               fat_g, fiber_g, sodium_mg, sugar_g FROM ciqual"""
+
+
+def _normalize_words(name: str) -> list[str]:
+    """Split a name into searchable keywords, dropping short filler words."""
+    words = name.lower().replace(",", " ").split()
+    return [w for w in words if w not in _STOPWORDS and len(w) > 1]
+
+
+def _word_clauses_and_params(words: list[str]) -> tuple[str, list[str]]:
+    """Build WHERE clauses for word-based matching.
+
+    Short words (≤4 chars) use boundary-aware patterns to avoid substring
+    false positives (e.g. 'sel' matching 'selle', 'oeuf' matching 'boeuf').
+    Matches word at start of string OR preceded by a delimiter (space/comma).
     """
-    cur = conn.execute(query, (f"%{name}%", f"%{method_keyword}%"))
-    return cur.fetchone()
+    parts: list[str] = []
+    params: list[str] = []
+    for w in words:
+        if len(w) <= 4:
+            # Match at start of name OR after a delimiter, followed by a non-alpha boundary
+            # e.g. "sel " or "sel," but not "selle"
+            parts.append(
+                "(name_fr_lower LIKE ? OR name_fr_lower LIKE ? "
+                "OR name_fr_lower LIKE ? OR name_fr_lower LIKE ?)"
+            )
+            params.extend([f"{w} %", f"{w},%", f"% {w} %", f"% {w},%"])
+        else:
+            parts.append("name_fr_lower LIKE ?")
+            params.append(f"%{w}%")
+    return " AND ".join(parts), params
+
+
+def _run_query(conn: sqlite3.Connection, where: str, params: list[str]) -> tuple | None:
+    query = f"{_SELECT_COLS}\nWHERE {where}\nORDER BY LENGTH(name_fr)\nLIMIT 1"
+    return conn.execute(query, params).fetchone()
+
+
+def _search(conn: sqlite3.Connection, name: str, method_keyword: str) -> tuple | None:
+    words = _normalize_words(name)
+    w_clauses, w_params = _word_clauses_and_params(words)
+    where = f"{w_clauses} AND name_fr_lower LIKE ?"
+    params = w_params + [f"%{method_keyword}%"]
+    return _run_query(conn, where, params)
 
 
 def _search_any_cooked(conn: sqlite3.Connection, name: str) -> tuple | None:
     """Return any cooked entry (not 'cru') for the ingredient."""
-    query = """
-        SELECT alim_code, name_fr, calories_kcal, protein_g, carbs_g,
-               fat_g, fiber_g, sodium_mg, sugar_g
-        FROM ciqual
-        WHERE name_fr_lower LIKE ? AND name_fr_lower NOT LIKE '%cru%'
-        ORDER BY LENGTH(name_fr)
-        LIMIT 1
-    """
-    cur = conn.execute(query, (f"%{name}%",))
-    return cur.fetchone()
+    words = _normalize_words(name)
+    w_clauses, w_params = _word_clauses_and_params(words)
+    where = f"{w_clauses} AND name_fr_lower NOT LIKE '%cru%'"
+    return _run_query(conn, where, w_params)
 
 
 def _search_base(conn: sqlite3.Connection, name: str) -> tuple | None:
-    """Broadest search — any entry that contains the ingredient name."""
-    query = """
-        SELECT alim_code, name_fr, calories_kcal, protein_g, carbs_g,
-               fat_g, fiber_g, sodium_mg, sugar_g
-        FROM ciqual
-        WHERE name_fr_lower LIKE ?
-        ORDER BY LENGTH(name_fr)
-        LIMIT 1
+    """Broadest search with progressive relaxation.
+
+    Tries all words first. If no match, drops qualifier words one at a time
+    (e.g. 'sans', 'entier', 'poule') to widen the search.
+    Keeps at least the first word (the core ingredient).
     """
-    cur = conn.execute(query, (f"%{name}%",))
-    return cur.fetchone()
+    words = _normalize_words(name)
+    # Try full set first
+    w_clauses, w_params = _word_clauses_and_params(words)
+    row = _run_query(conn, w_clauses, w_params)
+    if row:
+        return row
+
+    # Progressive relaxation: drop qualifier words from the end
+    core = [w for w in words if w not in _QUALIFIER_WORDS]
+    if core != words and len(core) >= 1:
+        w_clauses, w_params = _word_clauses_and_params(core)
+        row = _run_query(conn, w_clauses, w_params)
+        if row:
+            return row
+
+    # Last resort: first word only (the ingredient name itself)
+    if len(words) > 1:
+        w_clauses, w_params = _word_clauses_and_params(words[:1])
+        return _run_query(conn, w_clauses, w_params)
+
+    return None

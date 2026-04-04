@@ -3,6 +3,7 @@ Stage 1 — Ideation
 LLM generates a constrained RecipeBrief. No quantities, no nutrition.
 """
 import json
+import re
 
 from src.diet_rules.engine import DietRuleEngine
 from src.llm import client as llm
@@ -31,11 +32,19 @@ def run(
 
     message = llm.create_message(system=system, user=user, max_tokens=2048, thinking_budget=4000)
 
-    # Extract JSON from the text block
-    text = next(
-        (b.text for b in message.content if hasattr(b, "text") and b.text.strip().startswith("{")),
-        None,
-    )
+    # Extract JSON from the text block (handles raw JSON or markdown-wrapped)
+    text = None
+    for b in message.content:
+        if not hasattr(b, "text"):
+            continue
+        raw = b.text.strip()
+        if raw.startswith("{"):
+            text = raw
+            break
+        m = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", raw, re.DOTALL)
+        if m:
+            text = m.group(1)
+            break
     if text is None:
         raise ValueError("Stage 1: LLM did not return a valid JSON object.")
 

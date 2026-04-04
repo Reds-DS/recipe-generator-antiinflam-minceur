@@ -259,8 +259,8 @@ class TestValidateCookingPerComponent:
 class TestQuantityChecker:
     def test_valid_2_person_recipe_passes(self):
         draft = _make_draft([
-            _make_ingredient("poulet filet", 300),
-            _make_ingredient("courgette", 200),
+            _make_ingredient("poulet filet", 350),
+            _make_ingredient("courgette", 300),
             _make_ingredient("huile d'olive", 20),
             _make_ingredient("sel", 3),
         ], instructions=["Préparer.", "Cuire.", "Servir."])
