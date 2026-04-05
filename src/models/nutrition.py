@@ -4,7 +4,7 @@ from pydantic import BaseModel, Field
 
 
 class NutritionInfo(BaseModel):
-    """Per-serving nutrition — always calculated from CIQUAL/Open Food Facts, never LLM-generated."""
+    """Per-serving nutrition — calculated from CIQUAL/Open Food Facts or estimated by LLM."""
     calories_kcal: float = Field(ge=0)
     protein_g: float = Field(ge=0)
     carbs_g: float = Field(ge=0)
@@ -12,7 +12,7 @@ class NutritionInfo(BaseModel):
     fiber_g: float = Field(ge=0)
     sodium_mg: float = Field(ge=0)
     sugar_g: float = Field(ge=0)
-    source: Literal["ciqual", "open_food_facts", "mixed", "fallback"] = "fallback"
+    source: Literal["ciqual", "open_food_facts", "mixed", "fallback", "llm"] = "fallback"
     missing_ingredients: list[str] = Field(default_factory=list)
     confidence: Literal["high", "medium", "low"] = "low"
 

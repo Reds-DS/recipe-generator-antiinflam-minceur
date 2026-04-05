@@ -7,6 +7,8 @@ import sqlite3
 from collections import Counter
 from dataclasses import dataclass, field
 
+from pathlib import Path
+
 from src.config import DEDUP_DB
 from src.models.recipe import Recipe
 
@@ -52,8 +54,8 @@ class ExistingSummary:
         return "\n".join(lines)
 
 
-def _get_conn() -> sqlite3.Connection:
-    conn = sqlite3.connect(DEDUP_DB)
+def _get_conn(db_path: Path | None = None) -> sqlite3.Connection:
+    conn = sqlite3.connect(db_path or DEDUP_DB)
     conn.execute("""
         CREATE TABLE IF NOT EXISTS recipes (
             id TEXT PRIMARY KEY,
@@ -90,8 +92,8 @@ def _trigram_similarity(a: str, b: str) -> float:
     return len(t_a & t_b) / len(t_a | t_b)
 
 
-def check(recipe: Recipe) -> DedupResult:
-    conn = _get_conn()
+def check(recipe: Recipe, db_path: Path | None = None) -> DedupResult:
+    conn = _get_conn(db_path)
     fingerprint = _ingredient_fingerprint(recipe)
     diet_str = ",".join(sorted(recipe.diet_tags))
 
@@ -129,9 +131,9 @@ def check(recipe: Recipe) -> DedupResult:
     return DedupResult(is_duplicate=False)
 
 
-def get_existing_summary() -> ExistingSummary:
+def get_existing_summary(db_path: Path | None = None) -> ExistingSummary:
     """Build a concise summary of all existing recipes for diversity guidance."""
-    conn = _get_conn()
+    conn = _get_conn(db_path)
     summary = ExistingSummary()
 
     cur = conn.execute("SELECT title FROM recipes")
@@ -152,9 +154,10 @@ def get_existing_summary() -> ExistingSummary:
 def check_diversity(
     main_ingredient: str,
     ingredients_sketch: list[str],
+    db_path: Path | None = None,
 ) -> DiversityResult:
     """Check whether a proposed recipe idea is diverse enough vs existing recipes."""
-    conn = _get_conn()
+    conn = _get_conn(db_path)
 
     # 1. Main ingredient already used 3+ times → not diverse
     cur = conn.execute(
@@ -191,9 +194,9 @@ def check_diversity(
 
 
 def register(recipe: Recipe, main_ingredient: str = "", cuisine_style: str = "",
-             ingredients_sketch: list[str] | None = None) -> None:
+             ingredients_sketch: list[str] | None = None, db_path: Path | None = None) -> None:
     """Add recipe to the dedup store after generation."""
-    conn = _get_conn()
+    conn = _get_conn(db_path)
     conn.execute(
         "INSERT OR IGNORE INTO recipes (id, title, ingredient_fingerprint, diet_tags, created_at) "
         "VALUES (?, ?, ?, ?, ?)",

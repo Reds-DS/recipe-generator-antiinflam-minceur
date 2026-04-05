@@ -34,11 +34,12 @@ class DraftIngredient(BaseModel):
     quantity_g: float = Field(gt=0, description="Quantité en grammes (toujours en grammes)")
     quantity_display: str = Field(description="Quantité lisible. Liquides en cuillères: '1 c. à soupe d'huile d'olive (2 ml)'. Solides en cuillères: '1 c. à café de cumin (1 g)'. Grandes quantités: '300 g'.")
     preparation: str | None = Field(None, description="Ex: émincé, haché finement, coupé en dés")
+    carbs_per_100g: float = Field(ge=0, description="Glucides estimés pour 100 g de cet ingrédient (en grammes). Nécessaire pour le calcul de la charge glycémique.")
     cut_type: Literal["cubes_petits", "lamelles", "standard", "epais", "entier"] | None = Field(
         None,
         description=(
             "Type de découpe pour la friteuse à air : cubes_petits (<2cm), lamelles (tranches fines/lanières), "
-            "standard (2-3cm ou filet normal), epais (>3cm ou pièce entière épaisse), entier (non découpé). "
+            "standard (2-3cm ou filet normal), epais (>3cm ou pièce entière épaisse), entier (non découp��). "
             "Laisser null pour les ingrédients non cuits à la friteuse (huiles, épices, sauces)."
         ),
     )
@@ -46,7 +47,8 @@ class DraftIngredient(BaseModel):
 
 class DraftAirFryer(BaseModel):
     temperature_c: int = Field(ge=130, le=220, description="Température en degrés Celsius")
-    cooking_time_min: int = Field(gt=0, description="Durée totale en minutes")
+    cooking_time_min: int = Field(gt=0, description="Durée minimale de cuisson en minutes (borne basse de la fourchette)")
+    cooking_time_max_min: int = Field(gt=0, description="Durée maximale de cuisson en minutes (borne haute de la fourchette)")
     preheat_required: bool
     shake_interval_min: int | None = Field(None, description="Fréquence de secouage en minutes")
     basket_load: Literal["single_layer", "crowded"] | None = Field(
@@ -59,25 +61,95 @@ class DraftAirFryer(BaseModel):
     notes: str | None = Field(None, description="Conseils spécifiques à la friteuse à air")
 
 
+class DraftNutritionPerServing(BaseModel):
+    """Nutrition estimée par portion (pour 1 personne sur 2)."""
+    calories_kcal: float = Field(ge=0, description="Calories par portion en kcal")
+    protein_g: float = Field(ge=0, description="Protéines par portion en grammes")
+    carbs_g: float = Field(ge=0, description="Glucides par portion en grammes")
+    fat_g: float = Field(ge=0, description="Lipides par portion en grammes")
+    fiber_g: float = Field(ge=0, description="Fibres par portion en grammes")
+    sodium_mg: float = Field(ge=0, description="Sodium par portion en milligrammes")
+    sugar_g: float = Field(ge=0, description="Sucres par portion en grammes")
+
+
 class RecipeDraftOutput(BaseModel):
-    """Strict schema for Stage 2 LLM output. Nutrition fields are absent by design."""
+    """Strict schema for Stage 2 LLM output. Includes LLM-estimated nutrition."""
     title: str = Field(description="Titre court (max 8-10 mots), descriptif et appétissant. Doit refléter les ingrédients principaux (protéine + accompagnement). Ne jamais mentionner 'air fryer'.")
     intro: str = Field(
-        description="1-2 phrases max. Doit mentionner TOUS les ingrédients principaux de la recette et expliquer en quoi elle est adaptée à un régime minceur & IG bas."
+        description="1-2 phrases max. Mentionne les ingrédients principaux. Le style varie selon la consigne d'introduction fournie dans le brief."
     )
     servings: Literal[2] = 2
     prep_time_min: int = Field(gt=0)
-    cook_time_min: int = Field(gt=0)
+    cook_time_min: int = Field(gt=0, description="Durée minimale de cuisson en minutes (borne basse)")
+    cook_time_max_min: int = Field(gt=0, description="Durée maximale de cuisson en minutes (borne haute)")
     ingredients: list[DraftIngredient] = Field(min_length=4, max_length=15)
     instructions: list[str] = Field(
         min_length=3,
         max_length=6,
         description="6 étapes maximum. Chaque étape commence par un verbe d'action (Coupez, Mélangez, Vaporisez...). Températures toujours en °C ET °F (ex: 180 °C / 356 °F). Langage simple. Mentionner espacement panier et mi-cuisson si pertinent. Ne PAS répéter les quantités.",
     )
+    variation: str = Field(
+        description="10-11 mots max. Changement réel : substitution légume/protéine/épice. "
+        "Ex: 'Remplacez la courgette par de l'aubergine.'"
+    )
+    conservation: str = Field(
+        description="Si ne se conserve pas : 6-7 mots (ex: 'À déguster immédiatement, ne se conserve pas.'). "
+        "Si se conserve : 'Se conserve X h dans un ... ; réchauffez ...'"
+    )
+    nutrition_per_serving: DraftNutritionPerServing = Field(
+        description="Estimation nutritionnelle par portion (pour 1 personne sur 2). Basée sur les quantités et ingrédients de la recette."
+    )
     air_fryer: DraftAirFryer | None = None
 
 
 class FormattedRecipeOutput(BaseModel):
     """Stage 6 output — only prose fields are rewritten."""
-    intro: str = Field(description="1-2 phrases max, droit au but sur le côté minceur & IG bas")
+    intro: str = Field(description="1-2 phrases max, conserve le style et l'angle de l'introduction d'origine")
     instructions: list[str] = Field(description="Étapes courtes (1-2 phrases), verbes impératifs, temps précis")
+
+
+# ── Critic (Stage 5b) ─────────────────────────────────────────
+
+# ── Image Critic (Stage 7c) ──────────────────────────────────
+
+class ImageCriticOutput(BaseModel):
+    """Structured output from the image critic (Stage 7c)."""
+    passed: bool = Field(description="True si l'image est acceptable")
+    issues: list[str] = Field(
+        default_factory=list,
+        description="Liste des problèmes spécifiques trouvés (vide si passed=True)",
+    )
+    feedback_for_prompt: str = Field(
+        default="",
+        description="Feedback spécifique pour améliorer le prompt image lors du prochain essai",
+    )
+    summary: str = Field(description="Évaluation concise en français")
+
+
+class CriticDimensionVerdict(BaseModel):
+    """Verdict for a single quality dimension."""
+    dimension: str = Field(description="Nom de la dimension évaluée")
+    passed: bool = Field(description="True si acceptable, False si amélioration nécessaire")
+    severity: Literal["minor", "major", "critical"] = Field(
+        description="minor=cosmétique, major=à corriger, critical=à corriger impérativement"
+    )
+    feedback: str = Field(
+        description="Retour spécifique et actionnable en français. "
+        "Si passed=True, expliquer brièvement pourquoi. "
+        "Si passed=False, décrire le problème et suggérer une correction concrète."
+    )
+
+
+class CriticOutput(BaseModel):
+    """Structured output from the critic LLM (Stage 5b)."""
+    overall_pass: bool = Field(
+        description="True uniquement si TOUTES les dimensions sont passed=True ou severity=minor"
+    )
+    dimensions: list[CriticDimensionVerdict] = Field(
+        min_length=9,
+        max_length=9,
+        description="Exactement 9 verdicts, un par dimension qualité",
+    )
+    summary: str = Field(
+        description="1-2 phrases : évaluation globale de la recette en français"
+    )

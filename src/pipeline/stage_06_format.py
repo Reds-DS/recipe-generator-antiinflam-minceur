@@ -5,7 +5,6 @@ Only rewrites intro and instructions prose. All numeric data is unchanged.
 import json
 
 from pydantic import ValidationError
-
 from src.llm import client as llm
 from src.llm.output_schemas import FormattedRecipeOutput
 from src.llm.prompts import format as format_prompts
@@ -44,8 +43,11 @@ def run(draft: RecipeDraft, nutrition: NutritionInfo) -> Recipe:
         servings=2,
         prep_time_min=draft.prep_time_min,
         cook_time_min=draft.cook_time_min,
+        cook_time_max_min=draft.cook_time_max_min,
         ingredients=draft.ingredients,
         instructions=instructions,
+        variation=draft.variation,
+        conservation=draft.conservation,
         air_fryer=draft.air_fryer,
         nutrition_per_serving=nutrition,
         generation_id=draft.generation_id,

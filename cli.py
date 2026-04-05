@@ -16,6 +16,13 @@ console = Console()
 
 _VALID_MEAL_TYPES = {"petit-dejeuner", "dejeuner", "collation", "diner"}
 
+MEAL_TYPE_FOLDERS = {
+    "petit-dejeuner": "Petit-déjeuner",
+    "dejeuner": "Déjeuner",
+    "collation": "Collation",
+    "diner": "Dîner",
+}
+
 
 def _parse_distribution(distribution: str) -> list[str]:
     """Parse a distribution string like '2 petit-dejeuner, 3 dejeuner, 3 collation, 2 diner'.
@@ -55,8 +62,10 @@ def _generate_one(
     meal_type: str,
     output: str,
     save: bool,
+    book_name: str = "default",
     recipe_num: int | None = None,
     total: int | None = None,
+    generate_image: bool = True,
 ) -> bool:
     """Generate a single recipe. Returns True on success, False on failure."""
     from src.config import GENERATED_DIR
@@ -66,20 +75,27 @@ def _generate_one(
 
     label = f"[{recipe_num}/{total}] " if recipe_num and total else ""
 
+    # Determine book-scoped dedup DB path
+    book_dir = GENERATED_DIR / book_name
+    book_dir.mkdir(parents=True, exist_ok=True)
+    dedup_db_path = book_dir / "dedup.db"
+
     try:
-        recipe, rlog = orchestrator.generate(
+        recipe, rlog, image_result = orchestrator.generate(
             main_ingredient=main_ingredient,
             cuisine_hint=cuisine,
             appliance=appliance_key,
             exclusions=exclusions,
             meal_type=meal_type,
+            dedup_db_path=dedup_db_path,
+            generate_image=generate_image,
         )
     except RuntimeError as e:
         console.print(f"[bold red]{label}Erreur :[/bold red] {e}")
         return False
 
     # Dedup check
-    dedup_result = dedup.check(recipe)
+    dedup_result = dedup.check(recipe, db_path=dedup_db_path)
     if dedup_result.is_duplicate:
         console.print(f"[bold red]{label}Doublon détecté :[/bold red] {dedup_result.reason}")
         return False
@@ -96,16 +112,37 @@ def _generate_one(
 
     # Save
     if save:
-        GENERATED_DIR.mkdir(parents=True, exist_ok=True)
         filename = recipe.title.lower().replace(" ", "_").replace("/", "-")[:60]
-        if output == "json":
-            path = GENERATED_DIR / f"{filename}.json"
-            path.write_text(formatter.to_json(recipe), encoding="utf-8")
-        else:
-            path = GENERATED_DIR / f"{filename}.md"
-            path.write_text(formatter.to_markdown(recipe), encoding="utf-8")
-        console.print(f"[green]✓ Sauvegardé : {path}[/green]")
-        log_path = formatter.write_log(recipe, rlog, path)
+
+        folder_name = MEAL_TYPE_FOLDERS[meal_type]
+
+        # Save image if available
+        if image_result and image_result.image_bytes:
+            img_dir = book_dir / folder_name / "IMG"
+            img_dir.mkdir(parents=True, exist_ok=True)
+            img_path = img_dir / f"{filename}.png"
+            img_path.write_bytes(image_result.image_bytes)
+            recipe = recipe.model_copy(update={"image_path": str(img_path)})
+            status = "[green]✓[/green]" if image_result.success else "[yellow]⚠[/yellow]"
+            console.print(f"{status} Image sauvegardée : {img_path}")
+
+        # Save to structured subfolders
+        md_dir = book_dir / folder_name / "Md"
+        json_dir = book_dir / folder_name / "JSON"
+        log_dir = book_dir / folder_name / "LOG"
+        md_dir.mkdir(parents=True, exist_ok=True)
+        json_dir.mkdir(parents=True, exist_ok=True)
+        log_dir.mkdir(parents=True, exist_ok=True)
+
+        md_path = md_dir / f"{filename}.md"
+        md_path.write_text(formatter.to_markdown(recipe), encoding="utf-8")
+        json_path = json_dir / f"{filename}.json"
+        json_path.write_text(formatter.to_json(recipe), encoding="utf-8")
+        path = md_path
+        console.print(f"[green]✓ Sauvegardé : {md_path}[/green]")
+        console.print(f"[green]✓ Sauvegardé : {json_path}[/green]")
+        log_path = formatter.write_log(recipe, rlog, path, log_dir=log_dir)
+
         if recipe.validation_warnings:
             gi_count = sum(1 for w in recipe.validation_warnings if "Ambiguïté IG" in w)
             suffix = f" dont {gi_count} ambiguïté(s) IG" if gi_count else ""
@@ -126,6 +163,7 @@ def _generate_one(
             main_ingredient=ideation_details.get("main_ingredient", ""),
             cuisine_style=ideation_details.get("cuisine_style", ""),
             ingredients_sketch=ideation_details.get("ingredients_sketch", []),
+            db_path=dedup_db_path,
         )
 
     return True
@@ -145,6 +183,14 @@ def generate(
         "--distribution", "-d",
         help="Distribution par type : '2 petit-dejeuner, 3 dejeuner, 3 collation, 2 diner'"
     )] = None,
+    book: Annotated[str, typer.Option(
+        "--book", "-b",
+        help="Nom du livre (dossier dans data/generated_recipes/). Utilise une diversité scopée au livre."
+    )] = "default",
+    no_image: Annotated[bool, typer.Option(
+        "--no-image",
+        help="Désactiver la génération d'image pour la recette."
+    )] = False,
 ) -> None:
     """Génère une ou plusieurs recettes low-GI & minceur pour 2 personnes.
 
@@ -195,8 +241,10 @@ def generate(
             meal_type=mt,
             output=output,
             save=save,
+            book_name=book,
             recipe_num=i if total > 1 else None,
             total=total if total > 1 else None,
+            generate_image=not no_image,
         )
         if ok:
             success += 1
@@ -327,6 +375,52 @@ def show_air_fryer_table() -> None:
             f"/{b.shake_interval_min} min" if b.shake else "Non",
         )
     console.print(t)
+
+
+@app.command("create-book")
+def create_book(
+    name: Annotated[str, typer.Argument(help="Nom du livre (dossier à créer)")],
+) -> None:
+    """Crée la structure de dossiers pour un nouveau livre de recettes."""
+    from src.config import GENERATED_DIR
+
+    book_dir = GENERATED_DIR / name
+    if book_dir.exists():
+        console.print(f"[yellow]⚠ Le dossier '{name}' existe déjà.[/yellow]")
+        raise typer.Exit(1)
+
+    for folder in MEAL_TYPE_FOLDERS.values():
+        for sub in ("JSON", "Md", "LOG", "IMG"):
+            (book_dir / folder / sub).mkdir(parents=True, exist_ok=True)
+    (book_dir / "Export").mkdir(parents=True, exist_ok=True)
+
+    console.print(f"[green]✓ Livre créé : {book_dir}[/green]")
+    for folder in MEAL_TYPE_FOLDERS.values():
+        console.print(f"  📁 {folder}/  (JSON/, Md/, LOG/, IMG/)")
+    console.print(f"  📁 Export/")
+
+
+@app.command("export-book")
+def export_book(
+    name: Annotated[str, typer.Argument(help="Nom du livre à exporter")],
+) -> None:
+    """Exporte toutes les recettes d'un livre en fichier CSV (tab-delimited, UTF-16)."""
+    from src.config import GENERATED_DIR
+    from src.output.csv_export import build_indesign_txt
+
+    book_dir = GENERATED_DIR / name
+    if not book_dir.exists():
+        console.print(f"[bold red]Erreur :[/bold red] Dossier '{name}' introuvable dans {GENERATED_DIR}")
+        raise typer.Exit(1)
+
+    source_dirs = [book_dir / folder / "Md" for folder in MEAL_TYPE_FOLDERS.values()]
+    output_path = book_dir / "Export" / "recipes_indesign.txt"
+
+    count = build_indesign_txt(source_dirs, output_path)
+    if count == 0:
+        console.print("[yellow]Aucune recette .md trouvée dans le livre.[/yellow]")
+    else:
+        console.print(f"[green]✓ Export créé : {output_path} ({count} recettes)[/green]")
 
 
 if __name__ == "__main__":

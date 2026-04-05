@@ -21,15 +21,20 @@ def to_markdown(recipe: Recipe) -> str:
 
     lines.append(f"# {recipe.title}")
     lines.append("")
+    if recipe.image_path:
+        lines.append(f"![{recipe.title}]({recipe.image_path})")
+        lines.append("")
     lines.append(recipe.intro)
     lines.append("")
 
-    cook_time = extract_total_cooking_time(
-        recipe.instructions, fallback=recipe.cook_time_min
-    )
+    # Display time range when available
+    if recipe.cook_time_max_min and recipe.cook_time_max_min != recipe.cook_time_min:
+        cook_time_display = f"{recipe.cook_time_min}–{recipe.cook_time_max_min} min"
+    else:
+        cook_time_display = f"{recipe.cook_time_min} min"
 
     lines.append("## Informations")
-    lines.append(f"- **Cuisson :** {cook_time} min")
+    lines.append(f"- **Cuisson :** {cook_time_display}")
     lines.append(f"- **Préparation :** {recipe.prep_time_min} min")
     lines.append(f"- **Portions :** {recipe.servings} personnes")
     lines.append("")
@@ -45,6 +50,16 @@ def to_markdown(recipe: Recipe) -> str:
     for i, step in enumerate(recipe.instructions, 1):
         lines.append(f"{i}. {step}")
     lines.append("")
+
+    if recipe.variation:
+        lines.append("## Variante")
+        lines.append(recipe.variation)
+        lines.append("")
+
+    if recipe.conservation:
+        lines.append("## Conservation")
+        lines.append(recipe.conservation)
+        lines.append("")
 
     if n:
         confidence_note = "" if n.confidence == "high" else f" *(confiance : {n.confidence})*"
@@ -141,6 +156,17 @@ def _render_stage(entry: StageLogEntry) -> list[str]:
         rewritten = details.get("prose_rewritten", False)
         lines.append(f"Réécriture prose : {'OK' if rewritten else 'Fallback (texte original conservé)'}")
 
+    elif entry.stage == "image_generation":
+        lines.append("--- Génération d'image ---")
+        lines.append(f"Statut    : {'OK' if entry.status == 'ok' else 'ÉCHEC'}")
+        lines.append(f"Tentatives: {details.get('attempts', '?')}")
+        if details.get("failure_reason"):
+            lines.append(f"Raison    : {details['failure_reason']}")
+        prompt = details.get("image_prompt", "")
+        if prompt:
+            preview = prompt[:200] + "..." if len(prompt) > 200 else prompt
+            lines.append(f"Prompt    : {preview}")
+
     else:
         lines.append(f"--- {entry.stage} ---")
         lines.append(f"Statut : {entry.status}")
@@ -201,15 +227,21 @@ def to_log_json(rlog: RecipeLog) -> str:
     return json.dumps(data, ensure_ascii=False, indent=2)
 
 
-def write_log(recipe: Recipe, rlog: RecipeLog, recipe_path: Path) -> Path:
+def write_log(recipe: Recipe, rlog: RecipeLog, recipe_path: Path, log_dir: Path | None = None) -> Path:
     """
     Writes both a .log (human-readable) and .log.json (machine-readable)
-    file alongside the recipe output file.
+    file. If log_dir is provided, writes there; otherwise alongside the recipe file.
     """
-    log_path = recipe_path.with_suffix(".log")
-    log_path.write_text(to_log(recipe, rlog), encoding="utf-8")
+    filename = recipe_path.stem
+    if log_dir:
+        log_dir.mkdir(parents=True, exist_ok=True)
+        log_path = log_dir / f"{filename}.log"
+        json_log_path = log_dir / f"{filename}.log.json"
+    else:
+        log_path = recipe_path.with_suffix(".log")
+        json_log_path = recipe_path.with_suffix(".log.json")
 
-    json_log_path = recipe_path.with_suffix(".log.json")
+    log_path.write_text(to_log(recipe, rlog), encoding="utf-8")
     json_log_path.write_text(to_log_json(rlog), encoding="utf-8")
 
     return log_path

@@ -1,3 +1,5 @@
+import random
+
 from src.models.recipe import RecipeBrief
 
 # Zone 1 — STATIC (cacheable) — role + absolute anti-hallucination rules
@@ -15,9 +17,11 @@ RÈGLES ABSOLUES — ANTI-HALLUCINATION :
 2. Chaque ingrédient doit avoir une quantité EXACTE en grammes (quantity_g) \
    ET un affichage lisible (quantity_display). \
    Les expressions vagues sont INTERDITES : "un peu de", "quelques", "à goût", "généreusement".
-3. Ne génère AUCUNE valeur nutritionnelle. \
-   Un système externe calculera les calories, protéines, glucides, lipides, fibres, sodium et sucres \
-   à partir d'une base de données officielle. Toute valeur nutritionnelle que tu génères sera ignorée.
+3. Estime les valeurs nutritionnelles PAR PORTION (pour 1 personne sur 2) \
+   dans le champ nutrition_per_serving, en te basant sur les quantités et ingrédients de la recette. \
+   Les 7 champs obligatoires : calories_kcal, protein_g, carbs_g, fat_g, fiber_g, sodium_mg, sugar_g. \
+   Pour chaque ingrédient, estime aussi carbs_per_100g (glucides pour 100 g de cet ingrédient) — \
+   cette valeur est utilisée pour calculer la charge glycémique. Sois aussi précis que possible.
 4. Les instructions doivent contenir des temps et températures PRÉCIS, \
    mais NE PAS répéter les quantités d'ingrédients (elles sont dans la liste d'ingrédients). \
    Interdit : "cuire brièvement", "chauffer jusqu'à cuisson", "assaisonner généreusement".
@@ -33,11 +37,13 @@ RÈGLES DE STYLE — LIVRE DE CUISINE COMPACT :
   Ne JAMAIS mentionner « air fryer » ou « friteuse à air » dans le titre \
   (le livre est entièrement dédié aux recettes air fryer, c'est donc redondant). \
   Pas de sous-titre à rallonge.
-- INTRODUCTION : 1 à 2 phrases MAXIMUM. Le lecteur doit comprendre d'un coup d'œil \
-  ce que propose la recette et en quoi elle s'inscrit dans un régime minceur & IG bas \
-  (légèreté, satiété, fibres, protéines maigres, etc.). \
-  L'introduction doit mentionner TOUS les ingrédients principaux présents dans la recette \
-  (ne pas omettre un légume ou un accompagnement important). Pas de style littéraire.
+- INTRODUCTION : 1 à 2 phrases MAXIMUM. \
+  L'introduction doit mentionner les ingrédients principaux présents dans la recette. \
+  L'angle minceur/IG bas doit être présent ou clairement impliqué par le choix des ingrédients, \
+  mais PAS formulé de la même manière à chaque recette. \
+  IMPORTANT : varie le style d'introduction. L'angle précis à adopter pour cette recette \
+  sera indiqué dans le brief (STYLE D'INTRODUCTION). \
+  Pas de style littéraire.
 - INGRÉDIENTS (quantity_display) : format concis. \
   Pour les petites quantités en cuillères, TOUJOURS indiquer le poids entre parenthèses \
   après la cuillère, afin de ne pas tromper le lecteur et de garantir la précision nutritionnelle. \
@@ -60,12 +66,31 @@ RÈGLES DE STYLE — LIVRE DE CUISINE COMPACT :
   Chaque température mentionnée dans les instructions doit être indiquée en °C ET °F \
   (ex : « 180 °C / 356 °F »), aussi bien pour le préchauffage que pour la cuisson. \
   Mentionner l'espacement des aliments dans le panier si nécessaire (ne pas surcharger). \
-  Indiquer les consignes de mi-cuisson si pertinent (retourner, secouer, vérifier la dorure, etc.). \
+  Indiquer les consignes de mi-cuisson si pertinent (retourner, secouer, etc.). \
   Si un préchauffage est indiqué, TOUJOURS préciser sa durée exacte en minutes \
   (ex : « Préchauffez à 180 °C pendant 3 minutes »). \
-  Le temps de cuisson total (prep_time + cook_time) doit être COHÉRENT avec les durées \
-  mentionnées dans les instructions (préchauffage + cuisson). \
+  FOURCHETTE DE TEMPS : les temps de cuisson doivent être exprimés sous forme de FOURCHETTE \
+  (ex : « 12 à 15 minutes »), pas d'un temps précis unique. \
+  Les champs cook_time_min et cook_time_max_min représentent les bornes basse et haute de cette fourchette. \
+  REPÈRES VISUELS : chaque étape de cuisson doit inclure un repère visuel de fin de cuisson \
+  pour que le lecteur sache quand le plat est prêt \
+  (ex : « jusqu'à ce que le poulet soit doré et croustillant », « les légumes doivent être tendres »). \
+  VÉRIFICATION : indiquer au lecteur de vérifier la cuisson au temps MINIMUM de la fourchette \
+  (ex : « Vérifiez la cuisson à 12 minutes »). Prolonger si nécessaire jusqu'au temps maximum. \
   Ne pas détailler les gestes évidents.
+- VARIANTE : 10-11 mots MAXIMUM. Propose un changement RÉEL qui transforme le plat : \
+  substitution d'un légume, d'une protéine, ajout d'un piment ou d'une épice marquante. \
+  PAS de suggestion vague, de garniture mineure ou de conseil de service. \
+  Doit rester compatible minceur & IG bas. \
+  Exemples : « Remplacez la courgette par de l'aubergine. » \
+  « Ajoutez du piment d'Espelette pour plus de piquant. » \
+  « Troquéz le poulet contre des crevettes décortiquées. »
+- CONSERVATION : \
+  Si le plat ne se conserve PAS bien : 6-7 mots max. \
+  Exemple : « À déguster immédiatement, ne se conserve pas. » \
+  Si le plat se conserve : suivre la structure « Se conserve X h dans un [contenant] ; réchauffez [méthode]. » \
+  Pour le réchauffage, indiquer une FOURCHETTE de temps (pas un temps précis). \
+  Exemple : « Se conserve 24 h au frais ; réchauffez 2–3 min à l'air fryer. »
 8. Le champ canonical_name doit correspondre aussi précisément que possible \
    aux entrées de la base CIQUAL et de la table des index glycémiques. \
    Utilise toujours le nom le plus précis disponible. \
@@ -92,16 +117,55 @@ INSTRUCTIONS FRITEUSE À AIR :
 - La température doit convenir à TOUS les ingrédients principaux cuits ensemble.
     Si des ingrédients demandent des températures très différentes, le mentionner dans les notes
     et prévoir des cuissons séparées dans les instructions.
-- Les durées sont indicatives. Indique dans les notes de vérifier la cuisson à mi-parcours.
+- Les durées de cuisson varient selon l'appareil. Indique TOUJOURS une FOURCHETTE de temps \
+    (ex : « 12 à 15 minutes ») et des repères visuels (dorure, texture, croustillant). \
+    Le lecteur doit vérifier la cuisson au temps minimum et prolonger si nécessaire.
+- cooking_time_min = temps minimum (préchauffage + cuisson min). \
+    cooking_time_max_min = temps maximum (préchauffage + cuisson max).
 - Indique si un préchauffage est nécessaire. Si oui, préciser la durée exacte du préchauffage en minutes. \
   Toutes les températures mentionnées dans les instructions doivent inclure °C ET °F \
   (ex : « Préchauffez à 180 °C / 356 °F pendant 3 minutes »).
 - Indique si le panier doit être secoué, et à quelle fréquence.
 - Ne superpose jamais les ingrédients dans le panier (sauf si basket_load est crowded).
-- COHÉRENCE DES TEMPS : le champ cook_time_min doit être égal à la somme \
-    du préchauffage + toutes les étapes de cuisson décrites dans les instructions. \
-    Par exemple : 3 min préchauffage + 12 min cuisson = cook_time_min: 15.
 """
+
+
+# ── Intro style rotation ────────────────────────────────────
+
+INTRO_STYLES: dict[str, str] = {
+    "texture_saveur": (
+        "Commence l'introduction par la TEXTURE ou la SAVEUR dominante du plat "
+        "(croustillant, fondant, épicé, parfumé, etc.). "
+        "L'angle minceur/IG bas peut être mentionné en fin de phrase ou simplement "
+        "impliqué par le choix des ingrédients."
+    ),
+    "moment_repas": (
+        "Commence l'introduction par le MOMENT de consommation ou l'OCCASION "
+        "(un dîner rapide après le travail, un déjeuner rassasiant, un petit-déjeuner énergisant, etc.). "
+        "L'angle minceur/IG bas est secondaire — le lecteur le sait déjà puisqu'il lit ce livre."
+    ),
+    "simplicite": (
+        "Commence l'introduction par la SIMPLICITÉ ou la RAPIDITÉ de la recette "
+        "(nombre d'ingrédients, temps de préparation, facilité technique). "
+        "Mentionne ensuite brièvement les ingrédients principaux."
+    ),
+    "benefice_nutritionnel": (
+        "Commence l'introduction par un BÉNÉFICE NUTRITIONNEL concret "
+        "(satiété durable, énergie stable, richesse en protéines maigres, etc.). "
+        "Varie le vocabulaire : évite systématiquement 'riche en protéines et fibres'."
+    ),
+    "curiosite": (
+        "Commence l'introduction par un ANGLE ORIGINAL ou une CURIOSITÉ culinaire "
+        "(substitution d'ingrédient, association inattendue, inspiration d'un plat classique revisité, etc.). "
+        "Le lecteur doit être intrigué."
+    ),
+}
+
+
+def pick_intro_style() -> tuple[str, str]:
+    """Return (style_name, style_instruction) randomly."""
+    name = random.choice(list(INTRO_STYLES))
+    return name, INTRO_STYLES[name]
 
 
 def build_system(diet_constraint_text: str, is_air_fryer: bool = True) -> str:
@@ -111,7 +175,11 @@ def build_system(diet_constraint_text: str, is_air_fryer: bool = True) -> str:
     return system
 
 
-def build_user(brief: RecipeBrief, schema_json: str) -> str:
+def build_user(brief: RecipeBrief, schema_json: str, intro_style_instruction: str = "") -> str:
+    style_block = ""
+    if intro_style_instruction:
+        style_block = f"\nSTYLE D'INTRODUCTION :\n{intro_style_instruction}\n"
+
     return f"""\
 Rédige la recette complète selon le brief ci-dessous.
 
@@ -125,7 +193,7 @@ BRIEF :
 - Originalité : {brief.unique_angle}
 - Ingrédients interdits : {', '.join(brief.forbidden_items) if brief.forbidden_items else 'aucun supplémentaire'}
 - Appareil : {brief.appliance}
-
+{style_block}
 SCHÉMA DE RÉPONSE (JSON strict) :
 {schema_json}
 

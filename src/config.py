@@ -23,5 +23,12 @@ class Settings(BaseSettings):
     anthropic_api_key: str = ""
     llm_model: str = "gemini-3.1-pro-preview"
 
+    # Image pipeline models
+    image_prompt_model: str = "gemini-3-flash-preview"
+    image_generation_model: str = "gemini-3.1-flash-image-preview"
+    image_critic_model: str = "gemini-3.1-pro-preview"
+    image_size: str = "2K"  # "512", "1K", "2K", or "4K"
+    image_generation_enabled: bool = True
+
 
 settings = Settings()  # type: ignore[call-arg]

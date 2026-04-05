@@ -13,9 +13,8 @@ CONTRAINTES ABSOLUES :
   Le lecteur doit comprendre le contenu de la recette rien qu'en lisant le titre. \
   Ne JAMAIS mentionner « air fryer » ou « friteuse à air » dans le titre \
   (le livre est entièrement dédié aux recettes air fryer, c'est donc redondant).
-- L'introduction doit faire 1 à 2 phrases maximum. Elle va droit au but : \
-  le lecteur doit comprendre d'un coup d'œil de quoi il s'agit et en quoi \
-  cette recette s'inscrit dans un régime minceur & IG bas (légèreté, satiété, équilibre, etc.).
+- L'introduction doit faire 1 à 2 phrases maximum, concises et variées. \
+  Le style d'introduction changera d'une recette à l'autre (texture, moment, simplicité, etc.).
 - Cette étape est uniquement une IDÉE de recette — ne génère AUCUNE quantité d'ingrédient.
 - Les ingrédients doivent être disponibles dans les supermarchés français courants (Carrefour, Monoprix, etc.).
 - Toutes les températures sont en degrés Celsius.

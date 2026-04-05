@@ -1,6 +1,6 @@
 import anthropic
 from google import genai
-from google.genai.types import GenerateContentConfig
+from google.genai.types import GenerateContentConfig, ImageConfig, Part
 from tenacity import retry, stop_after_attempt, wait_exponential
 
 from src.config import settings
@@ -71,3 +71,75 @@ def create_message(
     if settings.llm_provider == "anthropic":
         return _call_anthropic(system, user, max_tokens, thinking_budget)
     return _call_google(system, user, max_tokens, thinking_budget)
+
+
+# ── Image pipeline helpers ─────────────────────────────────
+
+@retry(stop=stop_after_attempt(3), wait=wait_exponential(min=10, max=60))
+def create_message_with_model(
+    system: str,
+    user: str,
+    model: str,
+    max_tokens: int = 4096,
+    thinking_budget: int = 4000,
+) -> str:
+    """Call a specific Google model and return response text."""
+    client = _get_google()
+    response = client.models.generate_content(
+        model=model,
+        contents=user,
+        config=GenerateContentConfig(
+            system_instruction=system,
+            response_mime_type="application/json",
+            max_output_tokens=max_tokens + thinking_budget,
+        ),
+    )
+    if response.text is None:
+        raise ValueError("Google response contained no text.")
+    return response.text
+
+
+@retry(stop=stop_after_attempt(3), wait=wait_exponential(min=15, max=90))
+def generate_image(prompt: str, model: str, image_size: str = "4K") -> bytes:
+    """Generate an image using a Gemini image model. Returns PNG bytes."""
+    client = _get_google()
+    response = client.models.generate_content(
+        model=model,
+        contents=prompt,
+        config=GenerateContentConfig(
+            response_modalities=["IMAGE"],
+            image_config=ImageConfig(
+                image_size=image_size,
+                aspect_ratio="1:1",
+            ),
+        ),
+    )
+    for part in response.candidates[0].content.parts:
+        if part.inline_data is not None:
+            return part.inline_data.data
+    raise ValueError("Image generation response contained no image data.")
+
+
+@retry(stop=stop_after_attempt(3), wait=wait_exponential(min=10, max=60))
+def create_message_with_image(
+    system: str,
+    user: str,
+    image_bytes: bytes,
+    model: str,
+    max_tokens: int = 4096,
+) -> str:
+    """Send text + image to a Google model. Returns response text."""
+    client = _get_google()
+    image_part = Part.from_bytes(data=image_bytes, mime_type="image/png")
+    response = client.models.generate_content(
+        model=model,
+        contents=[user, image_part],
+        config=GenerateContentConfig(
+            system_instruction=system,
+            response_mime_type="application/json",
+            max_output_tokens=max_tokens,
+        ),
+    )
+    if response.text is None:
+        raise ValueError("Google response contained no text.")
+    return response.text

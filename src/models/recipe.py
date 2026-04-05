@@ -50,7 +50,7 @@ class RecipeBrief(BaseModel):
 
 
 class RecipeDraft(BaseModel):
-    """Output of Stage 2 — draft. Quantities present but nutrition not yet calculated."""
+    """Output of Stage 2 — draft. Quantities and LLM-estimated nutrition present."""
     title: str
     intro: str
     diet_tags: list[str] = ["low-gi", "minceur"]
@@ -58,9 +58,13 @@ class RecipeDraft(BaseModel):
     servings: Literal[2] = 2
     prep_time_min: int = Field(gt=0)
     cook_time_min: int = Field(gt=0)
+    cook_time_max_min: int | None = None
     ingredients: list[Ingredient]
     instructions: list[str] = Field(min_length=3, max_length=6)
+    variation: str | None = None
+    conservation: str | None = None
     air_fryer: AirFryerSettings | None = None
+    llm_nutrition: "NutritionInfo | None" = None
     llm_model: str = ""
     generation_id: str = Field(default_factory=lambda: str(uuid.uuid4()))
 
@@ -75,12 +79,16 @@ class Recipe(BaseModel):
     servings: Literal[2] = 2
     prep_time_min: int
     cook_time_min: int
+    cook_time_max_min: int | None = None
     ingredients: list[Ingredient]
     instructions: list[str]
+    variation: str | None = None
+    conservation: str | None = None
     air_fryer: AirFryerSettings | None = None
     nutrition_per_serving: "NutritionInfo | None" = None
     validation_passed: bool = False
     validation_warnings: list[str] = Field(default_factory=list)
+    image_path: str | None = None
     created_at: datetime = Field(default_factory=datetime.now)
     generation_id: str = ""
 
@@ -88,6 +96,7 @@ class Recipe(BaseModel):
 # Avoid circular import — NutritionInfo imported at runtime
 from src.models.nutrition import NutritionInfo  # noqa: E402
 
+RecipeDraft.model_rebuild()
 Recipe.model_rebuild()
 
 
@@ -119,6 +128,7 @@ class RecipeLog:
     llm_model: str = ""
     created_at: datetime = field(default_factory=datetime.now)
     draft_attempts: int = 0
+    critic_attempts: int = 0
     stages: list[StageLogEntry] = field(default_factory=list)
 
     # Aggregated outcome
