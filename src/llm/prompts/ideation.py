@@ -28,15 +28,50 @@ def build_system(diet_constraint_text: str, diversity_context: str = "") -> str:
     return prompt
 
 
+MEAL_FORMAT_GUIDANCE: dict[str, str] = {
+    "petit-dejeuner": (
+        "FORMATS DE PETIT-DÉJEUNER — VARIÉTÉ OBLIGATOIRE :\n"
+        "Ne propose PAS un gâteau, bowl cake ou cake si ce format est déjà surreprésenté.\n"
+        "Formats réalisables au air fryer pour le petit-déjeuner :\n"
+        "• Oeufs (cocotte, frittata, tortilla, omelette soufflée)\n"
+        "• Tartines & toasts gratinés (pain complet garni, croque léger)\n"
+        "• Galettes & crêpes (sarrasin, avoine, légumes râpés)\n"
+        "• Muffins salés ou sucrés (légumes, fromage blanc, fruits)\n"
+        "• Bricks & feuilletés légers (filo, brick garni)\n"
+        "• Granola maison croustillant\n"
+        "• Porridge cuit au four (baked oats)\n"
+        "• Légumes rôtis + protéines (champignons, tomates, dinde)\n"
+        "Choisis un format DIFFÉRENT des recettes déjà existantes."
+    ),
+    "collation": (
+        "FORMATS DE COLLATION — VARIÉTÉ OBLIGATOIRE :\n"
+        "Ne propose PAS de pois chiches si cet ingrédient est déjà surreprésenté.\n"
+        "Formats réalisables au air fryer pour une collation minceur & IG bas :\n"
+        "• Légumes croustillants (courgettes, carottes, chou-fleur)\n"
+        "• Champignons farcis\n"
+        "• Bricks & samoussas légers (filo, brick garni légumes/fromage)\n"
+        "• Bâtonnets de légumes panés (son d'avoine, graines)\n"
+        "• Chips de légumes (betterave, patate douce, kale)\n"
+        "• Boulettes (dinde, poulet, légumineuses autres que pois chiches)\n"
+        "• Mini-quiches ou flans sans pâte\n"
+        "• Toasts & tartines croustillantes garnies\n"
+        "• Edamames ou fèves rôties\n"
+        "Choisis un format DIFFÉRENT des recettes déjà existantes."
+    ),
+}
+
+
 def build_user(
     main_ingredient: str | None,
     cuisine_hint: str | None,
     appliance: str,
     exclusions: list[str],
+    meal_type: str = "diner",
 ) -> str:
     parts = [
         "Génère une idée de recette originale avec les contraintes suivantes :",
         f"- Appareil de cuisson : {appliance}",
+        f"- Type de repas : {meal_type}",
     ]
     if main_ingredient:
         parts.append(f"- Ingrédient principal : {main_ingredient}")
@@ -44,6 +79,8 @@ def build_user(
         parts.append(f"- Style culinaire souhaité : {cuisine_hint}")
     if exclusions:
         parts.append(f"- Ingrédients à exclure (allergènes ou préférences) : {', '.join(exclusions)}")
+    if meal_type in MEAL_FORMAT_GUIDANCE:
+        parts.append(f"\n{MEAL_FORMAT_GUIDANCE[meal_type]}")
     parts.append(
         "\nRéponds en JSON selon le schéma fourni. "
         "Ne génère AUCUNE quantité. Noms d'ingrédients uniquement."

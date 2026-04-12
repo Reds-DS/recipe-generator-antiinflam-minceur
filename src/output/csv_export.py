@@ -119,6 +119,7 @@ def parse_recipe(md_path: Path) -> dict:
         "Sugar": nutrition["Sugar"],
         "Lipides": nutrition["Lipides"],
         "Fiber": nutrition["Fiber"],
+        "@Image": str(md_path.parent.parent / "IMG" / (md_path.stem + ".png")),
     }
 
     for i in range(NUM_INGREDIENTS):
@@ -130,39 +131,90 @@ def parse_recipe(md_path: Path) -> dict:
     return row
 
 
-def build_indesign_txt(source_dirs: list[Path], output_path: Path) -> int:
-    """Build tab-delimited export from .md files in source_dirs. Returns recipe count."""
-    md_files: list[Path] = []
-    for d in source_dirs:
-        md_files.extend(sorted(d.glob("*.md")))
+def build_indesign_txt(
+    source_dirs: list[Path],
+    output_dir: Path,
+    host_base_path: str = "",
+) -> int:
+    """Build tab-delimited exports from .md files, one file per meal type.
 
-    if not md_files:
-        return 0
-
-    headers = [
+    Each file has 2 recipes per row with duplicated columns (suffixed _1 and _2).
+    Recipes are paired sequentially within each meal type.
+    If host_base_path is set, image paths are rewritten from the container /app/data
+    prefix to the host filesystem path (e.g. C:\\Users\\...\\data).
+    Returns total recipe count across all files.
+    """
+    base_headers = [
         "Title",
         "Introduction",
         "Preparation_time",
         "Cooking",
         "Temperature",
     ]
-    headers += [f"Ingredient_{i + 1}" for i in range(NUM_INGREDIENTS)]
-    headers += [f"Instruction_{i + 1}" for i in range(NUM_INSTRUCTIONS)]
-    headers += ["Variation", "Conservation"]
-    headers += ["Calories", "Proteine", "Glucides", "Sugar", "Lipides", "Fiber"]
+    base_headers += [f"Ingredient_{i + 1}" for i in range(NUM_INGREDIENTS)]
+    base_headers += [f"Instruction_{i + 1}" for i in range(NUM_INSTRUCTIONS)]
+    base_headers += ["Variation", "Conservation"]
+    base_headers += ["Calories", "Proteine", "Glucides", "Sugar", "Lipides", "Fiber"]
+    base_headers += ["@Image"]
 
-    rows = [parse_recipe(md) for md in md_files]
+    headers = [f"{h}_1" for h in base_headers] + [f"{h}_2" for h in base_headers]
 
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    with open(output_path, "w", newline="", encoding="utf-16") as f:
-        writer = csv.DictWriter(
-            f,
-            fieldnames=headers,
-            delimiter="\t",
-            quoting=csv.QUOTE_MINIMAL,
-            extrasaction="ignore",
+    output_dir.mkdir(parents=True, exist_ok=True)
+    total = 0
+
+    for d in source_dirs:
+        md_files = sorted(d.glob("*.md"))
+        if not md_files:
+            continue
+        recipes = [parse_recipe(md) for md in md_files]
+        if host_base_path:
+            for r in recipes:
+                r["@Image"] = r["@Image"].replace("/app/data", host_base_path).replace("/", "\\")
+        total += len(recipes)
+
+        # Pair recipes 2 by 2
+        paired_rows: list[dict[str, str]] = []
+        for i in range(0, len(recipes), 2):
+            left = {f"{k}_1": v for k, v in recipes[i].items()}
+            if i + 1 < len(recipes):
+                right = {f"{k}_2": v for k, v in recipes[i + 1].items()}
+            else:
+                right = {f"{h}_2": "" for h in base_headers}
+            paired_rows.append({**left, **right})
+
+        # File name from meal type folder (e.g. "Déjeuner" -> "dejeuner")
+        meal_name = d.parent.name
+        safe_name = (
+            meal_name.lower()
+            .replace("é", "e")
+            .replace("î", "i")
+            .replace("è", "e")
+            .replace("-", "_")
         )
-        writer.writeheader()
-        writer.writerows(rows)
+        file_path = output_dir / f"{safe_name}_indesign.txt"
 
-    return len(rows)
+        with open(file_path, "w", newline="", encoding="utf-16") as f:
+            writer = csv.DictWriter(
+                f,
+                fieldnames=headers,
+                delimiter="\t",
+                quoting=csv.QUOTE_MINIMAL,
+                extrasaction="ignore",
+            )
+            writer.writeheader()
+            writer.writerows(paired_rows)
+
+        # Also write CSV (comma-separated, UTF-8)
+        csv_path = output_dir / f"{safe_name}_indesign.csv"
+        with open(csv_path, "w", newline="", encoding="utf-8-sig") as f:
+            writer = csv.DictWriter(
+                f,
+                fieldnames=headers,
+                delimiter=";",
+                quoting=csv.QUOTE_MINIMAL,
+                extrasaction="ignore",
+            )
+            writer.writeheader()
+            writer.writerows(paired_rows)
+
+    return total

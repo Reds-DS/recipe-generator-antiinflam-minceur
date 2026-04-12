@@ -32,6 +32,9 @@ class ExistingSummary:
     cuisine_styles: Counter[str] = field(default_factory=Counter)
     titles: list[str] = field(default_factory=list)
     total: int = 0
+    cross_meal_titles: list[str] = field(default_factory=list)
+    cross_meal_ingredients: Counter[str] = field(default_factory=Counter)
+    cross_meal_label: str = ""
 
     def to_prompt_block(self) -> str:
         if self.total == 0:
@@ -47,9 +50,30 @@ class ExistingSummary:
             top = self.cuisine_styles.most_common(10)
             items = ", ".join(f"{name} ({n}x)" for name, n in top)
             lines.append(f"- Styles culinaires déjà utilisés : {items}")
+        if self.titles:
+            lines.append(f"- Titres des recettes existantes : {', '.join(self.titles)}")
         lines.append(
             "Tu DOIS proposer un ingrédient principal DIFFÉRENT de ceux listés ci-dessus. "
             "Privilégie la variété de saveurs, de techniques et de cuisines."
+        )
+        return "\n".join(lines)
+
+    def to_cross_meal_block(self) -> str:
+        """Prompt block highlighting recipes from the paired meal (dejeuner <-> diner)."""
+        if not self.cross_meal_titles:
+            return ""
+        lines = [
+            f"\nRECETTES DU {self.cross_meal_label.upper()} DÉJÀ DANS LE LIVRE — INTERDICTION DE RÉPÉTER :",
+        ]
+        if self.cross_meal_ingredients:
+            items = ", ".join(
+                f"{name} ({n}x)" for name, n in self.cross_meal_ingredients.most_common(10)
+            )
+            lines.append(f"- Ingrédients principaux du {self.cross_meal_label} : {items}")
+        lines.append(f"- Titres du {self.cross_meal_label} : {', '.join(self.cross_meal_titles)}")
+        lines.append(
+            f"Tu NE DOIS PAS utiliser le même ingrédient principal qu'une recette du {self.cross_meal_label}. "
+            f"Le déjeuner et le dîner du même livre doivent être complémentaires, pas redondants."
         )
         return "\n".join(lines)
 
@@ -70,9 +94,15 @@ def _get_conn(db_path: Path | None = None) -> sqlite3.Connection:
             id TEXT PRIMARY KEY,
             main_ingredient TEXT NOT NULL,
             cuisine_style TEXT NOT NULL DEFAULT '',
-            ingredients_sketch TEXT NOT NULL DEFAULT ''
+            ingredients_sketch TEXT NOT NULL DEFAULT '',
+            meal_type TEXT NOT NULL DEFAULT ''
         )
     """)
+    # Migration for existing DBs missing the meal_type column
+    try:
+        conn.execute("ALTER TABLE recipe_meta ADD COLUMN meal_type TEXT NOT NULL DEFAULT ''")
+    except sqlite3.OperationalError:
+        pass  # column already exists
     conn.commit()
     return conn
 
@@ -131,8 +161,15 @@ def check(recipe: Recipe, db_path: Path | None = None) -> DedupResult:
     return DedupResult(is_duplicate=False)
 
 
-def get_existing_summary(db_path: Path | None = None) -> ExistingSummary:
-    """Build a concise summary of all existing recipes for diversity guidance."""
+CROSS_MEAL_PAIRS = {"dejeuner", "diner"}
+
+
+def get_existing_summary(db_path: Path | None = None, meal_type: str = "") -> ExistingSummary:
+    """Build a concise summary of all existing recipes for diversity guidance.
+
+    When meal_type is dejeuner or diner, also populates cross-meal fields
+    with recipes from the paired meal type.
+    """
     conn = _get_conn(db_path)
     summary = ExistingSummary()
 
@@ -146,6 +183,21 @@ def get_existing_summary(db_path: Path | None = None) -> ExistingSummary:
         summary.main_ingredients[main_ing.lower()] += 1
         if style:
             summary.cuisine_styles[style.lower()] += 1
+
+    # Cross-meal awareness for dejeuner <-> diner
+    if meal_type in CROSS_MEAL_PAIRS:
+        paired_meal = "dejeuner" if meal_type == "diner" else "diner"
+        summary.cross_meal_label = "déjeuner" if paired_meal == "dejeuner" else "dîner"
+
+        cur = conn.execute(
+            """SELECT r.title, m.main_ingredient
+               FROM recipes r JOIN recipe_meta m ON r.id = m.id
+               WHERE m.meal_type = ?""",
+            (paired_meal,),
+        )
+        for title, main_ing in cur.fetchall():
+            summary.cross_meal_titles.append(title)
+            summary.cross_meal_ingredients[main_ing.lower()] += 1
 
     conn.close()
     return summary
@@ -193,8 +245,62 @@ def check_diversity(
     return DiversityResult(is_diverse=True)
 
 
+def check_cross_meal_diversity(
+    main_ingredient: str,
+    ingredients_sketch: list[str],
+    meal_type: str,
+    db_path: Path | None = None,
+) -> DiversityResult:
+    """Stricter diversity check against the paired meal type (dejeuner <-> diner)."""
+    if meal_type not in CROSS_MEAL_PAIRS:
+        return DiversityResult(is_diverse=True)
+
+    paired_meal = "dejeuner" if meal_type == "diner" else "diner"
+    paired_label = "déjeuner" if paired_meal == "dejeuner" else "dîner"
+    conn = _get_conn(db_path)
+
+    # 1. Same main ingredient used even once in the paired meal → reject
+    cur = conn.execute(
+        "SELECT COUNT(*) FROM recipe_meta WHERE LOWER(main_ingredient) = ? AND meal_type = ?",
+        (main_ingredient.lower(), paired_meal),
+    )
+    count = cur.fetchone()[0]
+    if count >= 1:
+        conn.close()
+        return DiversityResult(
+            is_diverse=False,
+            reason=f"'{main_ingredient}' déjà utilisé au {paired_label}. "
+                   f"Choisis un ingrédient principal différent pour éviter les répétitions entre repas.",
+        )
+
+    # 2. Ingredient sketch Jaccard overlap > 40% with any paired-meal recipe
+    sketch_set = {s.lower() for s in ingredients_sketch}
+    cur = conn.execute(
+        "SELECT ingredients_sketch FROM recipe_meta WHERE meal_type = ?",
+        (paired_meal,),
+    )
+    for (existing_sketch_str,) in cur.fetchall():
+        if not existing_sketch_str:
+            continue
+        existing_set = {s.strip().lower() for s in existing_sketch_str.split("|")}
+        if not sketch_set or not existing_set:
+            continue
+        overlap = len(sketch_set & existing_set) / len(sketch_set | existing_set)
+        if overlap > 0.40:
+            conn.close()
+            return DiversityResult(
+                is_diverse=False,
+                reason=f"Ingrédients trop similaires à une recette du {paired_label} "
+                       f"(similarité {overlap:.0%}). Propose des ingrédients nettement différents.",
+            )
+
+    conn.close()
+    return DiversityResult(is_diverse=True)
+
+
 def register(recipe: Recipe, main_ingredient: str = "", cuisine_style: str = "",
-             ingredients_sketch: list[str] | None = None, db_path: Path | None = None) -> None:
+             ingredients_sketch: list[str] | None = None, meal_type: str = "",
+             db_path: Path | None = None) -> None:
     """Add recipe to the dedup store after generation."""
     conn = _get_conn(db_path)
     conn.execute(
@@ -210,9 +316,9 @@ def register(recipe: Recipe, main_ingredient: str = "", cuisine_style: str = "",
     )
     sketch_str = "|".join(ingredients_sketch) if ingredients_sketch else ""
     conn.execute(
-        "INSERT OR IGNORE INTO recipe_meta (id, main_ingredient, cuisine_style, ingredients_sketch) "
-        "VALUES (?, ?, ?, ?)",
-        (recipe.id, main_ingredient, cuisine_style, sketch_str),
+        "INSERT OR IGNORE INTO recipe_meta (id, main_ingredient, cuisine_style, ingredients_sketch, meal_type) "
+        "VALUES (?, ?, ?, ?, ?)",
+        (recipe.id, main_ingredient, cuisine_style, sketch_str, meal_type),
     )
     conn.commit()
     conn.close()

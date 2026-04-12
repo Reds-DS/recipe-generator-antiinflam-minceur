@@ -23,33 +23,31 @@ class CriticResult:
     raw_output: CriticOutput | None = None
 
 
-def run(
+def build_request(
     draft: RecipeDraft,
     nutrition: NutritionInfo,
     brief: RecipeBrief,
-) -> CriticResult:
+) -> tuple[str, str, int, int]:
+    """Return (system, user, max_tokens, thinking_budget) without calling LLM."""
     schema_json = json.dumps(
         CriticOutput.model_json_schema(), ensure_ascii=False, indent=2
     )
     user = critic_prompts.build_user(draft, nutrition, brief, schema_json)
-    text = llm.create_message(
-        system=critic_prompts.SYSTEM,
-        user=user,
-        max_tokens=2048,
-        thinking_budget=4000,
-    )
+    return critic_prompts.SYSTEM, user, 2048, 4000
 
-    if "{" not in text:
-        # LLM didn't return JSON — treat as pass with warning
+
+def parse_response(raw: str) -> CriticResult:
+    """Parse raw LLM text into CriticResult."""
+    if "{" not in raw:
         return CriticResult(
             passed=True,
             warnings=["Critique : réponse LLM non-JSON, validation ignorée."],
         )
 
-    start = text.find("{")
-    end = text.rfind("}") + 1
+    start = raw.find("{")
+    end = raw.rfind("}") + 1
     try:
-        output = CriticOutput.model_validate_json(text[start:end])
+        output = CriticOutput.model_validate_json(raw[start:end])
     except (ValidationError, ValueError) as e:
         return CriticResult(
             passed=True,
@@ -74,6 +72,18 @@ def run(
         blocking_feedback=blocking,
         raw_output=output,
     )
+
+
+def run(
+    draft: RecipeDraft,
+    nutrition: NutritionInfo,
+    brief: RecipeBrief,
+) -> CriticResult:
+    system, user, max_tokens, thinking_budget = build_request(draft, nutrition, brief)
+    text = llm.create_message(
+        system=system, user=user, max_tokens=max_tokens, thinking_budget=thinking_budget,
+    )
+    return parse_response(text)
 
 
 def build_correction_prompt(result: CriticResult) -> str:

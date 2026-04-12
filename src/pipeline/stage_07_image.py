@@ -28,23 +28,33 @@ class ImageResult:
     failure_reason: str = ""
 
 
+def build_prompt_request(recipe: Recipe, feedback: str = "") -> tuple[str, str, str, int, int]:
+    """Return (system, user, model, max_tokens, thinking_budget) for 7a."""
+    user = image_prompt_prompts.build_user(recipe, feedback=feedback)
+    return image_prompt_prompts.SYSTEM, user, settings.image_prompt_model, 1024, 2000
+
+
+def parse_prompt_response(raw: str) -> str:
+    """Return the image prompt text from 7a."""
+    return raw.strip()
+
+
 def _generate_prompt(recipe: Recipe, feedback: str = "") -> str:
     """Stage 7a: Flash generates a detailed image prompt from the recipe."""
-    user = image_prompt_prompts.build_user(recipe, feedback=feedback)
-    return llm.create_message_with_model(
-        system=image_prompt_prompts.SYSTEM,
-        user=user,
-        model=settings.image_prompt_model,
-        max_tokens=1024,
-        thinking_budget=2000,
+    system, user, model, max_tokens, thinking_budget = build_prompt_request(recipe, feedback)
+    raw = llm.create_message_with_model(
+        system=system, user=user, model=model,
+        max_tokens=max_tokens, thinking_budget=thinking_budget,
     )
+    return parse_prompt_response(raw)
 
 
-def _generate_image(prompt: str) -> bytes:
-    """Stage 7b: Nano Banana 2 generates a PNG image from the prompt."""
-    return llm.generate_image(
+def _generate_image(prompt: str) -> tuple[bytes, str]:
+    """Stage 7b: Generate a PNG image from the prompt, with model fallback."""
+    return llm.generate_image_with_fallback(
         prompt=prompt,
-        model=settings.image_generation_model,
+        primary_model=settings.image_generation_model,
+        fallback_model=settings.image_generation_fallback_model,
         image_size=settings.image_size,
     )
 
@@ -88,7 +98,8 @@ def run(recipe: Recipe) -> ImageResult:
 
         # 7b — Generate image
         try:
-            image_bytes = _generate_image(image_prompt)
+            image_bytes, model_used = _generate_image(image_prompt)
+            console.print(f"  [dim]Image générée avec {model_used}[/dim]")
         except Exception as e:
             return ImageResult(
                 success=False,

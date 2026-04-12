@@ -13,6 +13,7 @@ NUTRITION_CACHE_DB = DATA_DIR / "nutrition_cache.db"
 DEDUP_DB = DATA_DIR / "dedup.db"
 AIR_FRYER_BASELINES = DATA_DIR / "air_fryer_baselines.json"
 GI_TABLE = DATA_DIR / "glycemic_index_table.json"
+BATCH_STATE_DIR = DATA_DIR / "batch_state"
 
 
 class Settings(BaseSettings):
@@ -24,11 +25,16 @@ class Settings(BaseSettings):
     llm_model: str = "gemini-3.1-pro-preview"
 
     # Image pipeline models
-    image_prompt_model: str = "gemini-3-flash-preview"
+    image_prompt_model: str = "gemini-3.1-flash-lite-preview"
     image_generation_model: str = "gemini-3.1-flash-image-preview"
+    image_generation_fallback_model: str = "gemini-2.5-flash-image"
     image_critic_model: str = "gemini-3.1-pro-preview"
     image_size: str = "2K"  # "512", "1K", "2K", or "4K"
     image_generation_enabled: bool = True
+
+    # Batch mode settings
+    batch_poll_interval_s: int = 30
+    batch_max_wait_h: int = 24
 
 
 settings = Settings()  # type: ignore[call-arg]

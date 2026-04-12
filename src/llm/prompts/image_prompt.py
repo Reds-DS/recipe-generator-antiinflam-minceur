@@ -17,7 +17,10 @@ Chaque prompt que tu écris DOIT couvrir TOUTES les sections suivantes, dans cet
      (les bords seront découpés en cercle pour un livre de cuisine — rien d'important \
      ne doit être coupé).
    - Angle de prise de vue : 3/4 plongée (environ 35-45°), le plus flatteur pour \
-     montrer le volume et les textures du plat.
+     montrer le volume et les textures du plat. L'angle doit être suffisamment \
+     élevé pour que l'INTÉGRALITÉ du contenu de l'assiette soit visible — \
+     chaque composant du plat doit être clairement identifiable dans l'image. \
+     Jamais un angle trop rasant qui cacherait une partie du plat.
    - Profondeur de champ peu profonde : le sujet principal est net, l'arrière-plan \
      doucement flou (bokeh naturel).
 
@@ -51,15 +54,26 @@ Chaque prompt que tu écris DOIT couvrir TOUTES les sections suivantes, dans cet
    C'est la section LA PLUS IMPORTANTE. Décris avec précision :
    - La disposition exacte de chaque composant sur l'assiette \
      (protéine au centre, accompagnement sur le côté, sauce en filet, etc.).
+   - Si le plat contient une protéine (viande, volaille, poisson) ET des légumes, \
+     la protéine doit être disposée À CÔTÉ des légumes, jamais empilée PAR-DESSUS. \
+     Les deux composants doivent être clairement visibles et identifiables séparément \
+     dans l'assiette (côte à côte ou en sections distinctes, pas superposés).
    - Les TEXTURES visibles : croûte dorée et croustillante, chair moelleuse et floconneuse, \
      légumes caramélisés avec des bords légèrement noircis, herbes fraîches vert vif, etc.
    - Les COULEURS réalistes de chaque ingrédient après cuisson \
      (doré, ambré, vert foncé, blanc nacré, brun caramélisé...).
    - Les détails de surface : gouttelettes d'huile, grains d'épice visibles, \
      marques de cuisson, bulles de fromage fondu, etc.
-   - La QUANTITÉ visible doit correspondre à une portion individuelle servie \
-     dans une assiette normale (pas un plat de restaurant gastronomique minimaliste, \
-     pas une montagne de nourriture).
+   - La recette est pour 2 PERSONNES. L'image doit montrer les 2 portions servies : \
+     soit 2 assiettes côte à côte (l'une nette au premier plan, l'autre légèrement \
+     floue en arrière-plan), soit un plat de service contenant clairement la quantité \
+     pour 2 personnes. \
+     Adapte la présentation au type de plat : \
+     • Plats individuels (muffins, oeufs cocotte, etc.) → montrer 2 pièces/ramequins. \
+     • Plats à partager (émincé, sauté, etc.) → un plat de service avec la quantité pour 2. \
+     • Plats dressés (filet de poisson, etc.) → 2 assiettes, la seconde en arrière-plan flou.
+   - La quantité de nourriture doit être réaliste pour un repas fait maison pour 2 — \
+     ni minimaliste ni excessive.
 
 6. RÉALISME ET ANTI-IA (OBLIGATOIRE)
    Inclus TOUJOURS ces directives à la fin du prompt :
@@ -110,6 +124,7 @@ Analyse attentivement les ingrédients et les étapes de préparation pour décr
 avec précision l'apparence finale du plat une fois servi dans l'assiette.
 
 TITRE : {recipe.title}
+PORTIONS : {recipe.servings} personnes
 
 INTRODUCTION : {recipe.intro}
 

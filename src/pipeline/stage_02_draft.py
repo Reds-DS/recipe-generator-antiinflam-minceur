@@ -83,7 +83,8 @@ def _parse_draft(output: RecipeDraftOutput, brief: RecipeBrief, model: str, meal
     return draft
 
 
-def run(brief: RecipeBrief, correction_feedback: str = "") -> RecipeDraft:
+def build_request(brief: RecipeBrief, correction_feedback: str = "") -> tuple[str, str, int, int]:
+    """Return (system, user, max_tokens, thinking_budget) without calling LLM."""
     engine = DietRuleEngine("low-gi-minceur", meal_type=brief.meal_type)
     is_air_fryer = brief.appliance == "air_fryer"
     system = draft_prompts.build_system(engine.constraint_text(), is_air_fryer=is_air_fryer)
@@ -96,24 +97,33 @@ def run(brief: RecipeBrief, correction_feedback: str = "") -> RecipeDraft:
     if correction_feedback:
         user += f"\n\nCORRECTION REQUISE :\n{correction_feedback}"
 
+    return system, user, 4096, 8000
+
+
+def parse_response(raw: str, brief: RecipeBrief) -> RecipeDraft:
+    """Parse raw LLM text into RecipeDraft. Raises on parse failure."""
+    if "{" not in raw:
+        raise ValueError("Stage 2: No JSON in LLM response.")
+
+    start = raw.find("{")
+    end = raw.rfind("}") + 1
+    json_str = raw[start:end]
+
+    output = RecipeDraftOutput.model_validate_json(json_str)
+    from src.config import settings
+    return _parse_draft(output, brief, settings.llm_model, meal_type=brief.meal_type)
+
+
+def run(brief: RecipeBrief, correction_feedback: str = "") -> RecipeDraft:
+    system, user, max_tokens, thinking_budget = build_request(brief, correction_feedback)
+
     last_error: Exception | None = None
     for attempt in range(1, MAX_RETRIES + 2):
         text = llm.create_message(
-            system=system, user=user, max_tokens=4096, thinking_budget=8000
+            system=system, user=user, max_tokens=max_tokens, thinking_budget=thinking_budget
         )
-        if "{" not in text:
-            last_error = ValueError(f"Stage 2 (attempt {attempt}): No JSON in LLM response.")
-            continue
-
-        # Extract JSON object from possible surrounding text
-        start = text.find("{")
-        end = text.rfind("}") + 1
-        json_str = text[start:end]
-
         try:
-            output = RecipeDraftOutput.model_validate_json(json_str)
-            from src.config import settings
-            return _parse_draft(output, brief, settings.llm_model, meal_type=brief.meal_type)
+            return parse_response(text, brief)
         except (ValidationError, ValueError) as e:
             last_error = e
             user += f"\n\nTentative {attempt} échouée. Erreur de validation : {e}\nCorrige le JSON."

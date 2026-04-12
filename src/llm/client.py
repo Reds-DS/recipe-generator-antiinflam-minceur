@@ -3,7 +3,11 @@ from google import genai
 from google.genai.types import GenerateContentConfig, ImageConfig, Part
 from tenacity import retry, stop_after_attempt, wait_exponential
 
+from rich.console import Console
+
 from src.config import settings
+
+console = Console()
 
 # ── Singletons ──────────────────────────────────────────────
 
@@ -75,7 +79,7 @@ def create_message(
 
 # ── Image pipeline helpers ─────────────────────────────────
 
-@retry(stop=stop_after_attempt(3), wait=wait_exponential(min=10, max=60))
+@retry(stop=stop_after_attempt(3), wait=wait_exponential(min=30, max=120))
 def create_message_with_model(
     system: str,
     user: str,
@@ -118,6 +122,77 @@ def generate_image(prompt: str, model: str, image_size: str = "4K") -> bytes:
         if part.inline_data is not None:
             return part.inline_data.data
     raise ValueError("Image generation response contained no image data.")
+
+
+def generate_image_with_fallback(
+    prompt: str,
+    primary_model: str,
+    fallback_model: str,
+    image_size: str = "4K",
+) -> tuple[bytes, str]:
+    """Try primary model, fall back to secondary on failure. Returns (png_bytes, model_used)."""
+    try:
+        return generate_image(prompt, primary_model, image_size), primary_model
+    except Exception:
+        console.print(
+            f"[yellow]⚠ Modèle principal {primary_model} indisponible, "
+            f"basculement vers {fallback_model}[/yellow]"
+        )
+        return generate_image(prompt, fallback_model, image_size), fallback_model
+
+
+# ── Batch API helpers ──────────────────────────────────────
+
+
+def create_batch_job(
+    model: str,
+    requests: list[dict],
+    display_name: str,
+) -> object:
+    """Submit inline requests to Gemini Batch API. Returns batch job object."""
+    client = _get_google()
+    return client.batches.create(
+        model=model,
+        src=requests,
+        config={"display_name": display_name},
+    )
+
+
+def poll_batch_job(job_name: str) -> object:
+    """Get current status of a batch job."""
+    client = _get_google()
+    return client.batches.get(name=job_name)
+
+
+def build_batch_request(
+    system: str,
+    user: str,
+    max_tokens: int,
+    thinking_budget: int,
+) -> dict:
+    """Build a single inline request dict for text-only batch submission."""
+    return {
+        "contents": [{"parts": [{"text": user}], "role": "user"}],
+        "config": {
+            "system_instruction": {"parts": [{"text": system}]},
+            "response_mime_type": "application/json",
+            "max_output_tokens": max_tokens + thinking_budget,
+        },
+    }
+
+
+def build_batch_image_request(prompt: str, image_size: str = "2K") -> dict:
+    """Build an inline request dict for image generation batch submission."""
+    return {
+        "contents": [{"parts": [{"text": prompt}], "role": "user"}],
+        "config": {
+            "response_modalities": ["TEXT", "IMAGE"],
+            "image_config": {"image_size": image_size, "aspect_ratio": "1:1"},
+        },
+    }
+
+
+# ── Multimodal helpers ─────────────────────────────────────
 
 
 @retry(stop=stop_after_attempt(3), wait=wait_exponential(min=10, max=60))

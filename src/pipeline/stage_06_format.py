@@ -12,29 +12,30 @@ from src.models.recipe import Recipe, RecipeDraft
 from src.models.nutrition import NutritionInfo
 
 
-def run(draft: RecipeDraft, nutrition: NutritionInfo) -> Recipe:
+def build_request(draft: RecipeDraft) -> tuple[str, str, int, int]:
+    """Return (system, user, max_tokens, thinking_budget) without calling LLM."""
     schema_json = json.dumps(
         FormattedRecipeOutput.model_json_schema(), ensure_ascii=False, indent=2
     )
     user = format_prompts.build_user(draft.intro, draft.instructions, schema_json)
-    text = llm.create_message(
-        system=format_prompts.SYSTEM, user=user, max_tokens=2048, thinking_budget=2000
-    )
+    return format_prompts.SYSTEM, user, 2048, 2000
 
+
+def parse_response(raw: str, draft: RecipeDraft, nutrition: NutritionInfo) -> Recipe:
+    """Parse raw LLM text into final Recipe. Falls back to original prose on failure."""
     intro = draft.intro
     instructions = draft.instructions
 
-    if "{" in text:
-        start = text.find("{")
-        end = text.rfind("}") + 1
+    if "{" in raw:
+        start = raw.find("{")
+        end = raw.rfind("}") + 1
         try:
-            output = FormattedRecipeOutput.model_validate_json(text[start:end])
-            # Only accept if same number of steps (no additions/removals)
+            output = FormattedRecipeOutput.model_validate_json(raw[start:end])
             if len(output.instructions) == len(draft.instructions):
                 intro = output.intro
                 instructions = output.instructions
         except (ValidationError, ValueError):
-            pass  # Fall back to original prose
+            pass
 
     return Recipe(
         title=draft.title,
@@ -52,3 +53,11 @@ def run(draft: RecipeDraft, nutrition: NutritionInfo) -> Recipe:
         nutrition_per_serving=nutrition,
         generation_id=draft.generation_id,
     )
+
+
+def run(draft: RecipeDraft, nutrition: NutritionInfo) -> Recipe:
+    system, user, max_tokens, thinking_budget = build_request(draft)
+    text = llm.create_message(
+        system=system, user=user, max_tokens=max_tokens, thinking_budget=thinking_budget
+    )
+    return parse_response(text, draft, nutrition)
