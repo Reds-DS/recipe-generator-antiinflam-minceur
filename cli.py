@@ -53,6 +53,88 @@ def _parse_distribution(distribution: str) -> list[str]:
     return meal_types
 
 
+def _save_realtime_output(
+    *,
+    recipe,
+    rlog,
+    image_result,
+    meal_type: str,
+    book_dir: Path,
+    dedup_db_path: Path,
+    output: str,
+    save: bool,
+    label: str = "",
+) -> bool:
+    """Run dedup check, render, save files, and register. Returns False if duplicate."""
+    from src.dedup import checker as dedup
+    from src.output import formatter
+
+    dedup_result = dedup.check(recipe, db_path=dedup_db_path)
+    if dedup_result.is_duplicate:
+        console.print(f"[bold red]{label}Doublon détecté :[/bold red] {dedup_result.reason}")
+        return False
+    if dedup_result.reason:
+        console.print(f"[yellow]⚠ {dedup_result.reason}[/yellow]")
+
+    rendered = formatter.to_json(recipe) if output == "json" else formatter.to_markdown(recipe)
+    console.print("\n" + rendered)
+
+    if not save:
+        return True
+
+    filename = recipe.title.lower().replace(" ", "_").replace("/", "-")[:60]
+    folder_name = MEAL_TYPE_FOLDERS[meal_type]
+
+    if image_result and image_result.image_bytes:
+        img_dir = book_dir / folder_name / "IMG"
+        img_dir.mkdir(parents=True, exist_ok=True)
+        img_path = img_dir / f"{filename}.png"
+        img_path.write_bytes(image_result.image_bytes)
+        recipe = recipe.model_copy(update={"image_path": str(img_path)})
+        status = "[green]✓[/green]" if image_result.success else "[yellow]⚠[/yellow]"
+        console.print(f"{status} Image sauvegardée : {img_path}")
+
+    md_dir = book_dir / folder_name / "Md"
+    json_dir = book_dir / folder_name / "JSON"
+    log_dir = book_dir / folder_name / "LOG"
+    md_dir.mkdir(parents=True, exist_ok=True)
+    json_dir.mkdir(parents=True, exist_ok=True)
+    log_dir.mkdir(parents=True, exist_ok=True)
+
+    md_path = md_dir / f"{filename}.md"
+    md_path.write_text(formatter.to_markdown(recipe), encoding="utf-8")
+    json_path = json_dir / f"{filename}.json"
+    json_path.write_text(formatter.to_json(recipe), encoding="utf-8")
+    console.print(f"[green]✓ Sauvegardé : {md_path}[/green]")
+    console.print(f"[green]✓ Sauvegardé : {json_path}[/green]")
+    log_path = formatter.write_log(recipe, rlog, md_path, log_dir=log_dir)
+
+    if recipe.validation_warnings:
+        gi_count = sum(1 for w in recipe.validation_warnings if "Ambiguïté IG" in w)
+        suffix = f" dont {gi_count} ambiguïté(s) IG" if gi_count else ""
+        console.print(
+            f"[yellow]⚠ Log écrit : {log_path} "
+            f"({len(recipe.validation_warnings)} avertissement(s){suffix})[/yellow]"
+        )
+    else:
+        console.print(f"[dim]Log écrit : {log_path}[/dim]")
+
+    ideation_details = {}
+    for stage in rlog.stages:
+        if stage.stage == "ideation":
+            ideation_details = stage.details
+            break
+    dedup.register(
+        recipe,
+        main_ingredient=ideation_details.get("main_ingredient", ""),
+        cuisine_style=ideation_details.get("cuisine_style", ""),
+        ingredients_sketch=ideation_details.get("ingredients_sketch", []),
+        meal_type=rlog.meal_type,
+        db_path=dedup_db_path,
+    )
+    return True
+
+
 def _generate_one(
     *,
     main_ingredient: str | None,
@@ -69,13 +151,10 @@ def _generate_one(
 ) -> bool:
     """Generate a single recipe. Returns True on success, False on failure."""
     from src.config import GENERATED_DIR
-    from src.dedup import checker as dedup
-    from src.output import formatter
     from src.pipeline import orchestrator
 
     label = f"[{recipe_num}/{total}] " if recipe_num and total else ""
 
-    # Determine book-scoped dedup DB path
     book_dir = GENERATED_DIR / book_name
     book_dir.mkdir(parents=True, exist_ok=True)
     dedup_db_path = book_dir / "dedup.db"
@@ -94,79 +173,69 @@ def _generate_one(
         console.print(f"[bold red]{label}Erreur :[/bold red] {e}")
         return False
 
-    # Dedup check
-    dedup_result = dedup.check(recipe, db_path=dedup_db_path)
-    if dedup_result.is_duplicate:
-        console.print(f"[bold red]{label}Doublon détecté :[/bold red] {dedup_result.reason}")
-        return False
-    if dedup_result.reason:
-        console.print(f"[yellow]⚠ {dedup_result.reason}[/yellow]")
+    return _save_realtime_output(
+        recipe=recipe,
+        rlog=rlog,
+        image_result=image_result,
+        meal_type=meal_type,
+        book_dir=book_dir,
+        dedup_db_path=dedup_db_path,
+        output=output,
+        save=save,
+        label=label,
+    )
 
-    # Output
-    if output == "json":
-        rendered = formatter.to_json(recipe)
-    else:
-        rendered = formatter.to_markdown(recipe)
 
-    console.print("\n" + rendered)
+def _save_batch_outputs(state, book_dir: Path, dedup_db_path: Path, save: bool) -> int:
+    """Persist completed recipes from a batch state. Returns count saved."""
+    from src.dedup import checker as dedup
+    from src.models.recipe import Recipe, RecipeBrief
+    from src.output import formatter
 
-    # Save
-    if save:
+    saved = 0
+    for slot in state.slots:
+        if slot.status != "done" or not slot.recipe_json:
+            continue
+        recipe = Recipe.model_validate_json(slot.recipe_json)
         filename = recipe.title.lower().replace(" ", "_").replace("/", "-")[:60]
+        folder_name = MEAL_TYPE_FOLDERS[slot.meal_type]
 
-        folder_name = MEAL_TYPE_FOLDERS[meal_type]
+        if not save:
+            continue
 
-        # Save image if available
-        if image_result and image_result.image_bytes:
+        if slot.image_bytes_path:
+            img_bytes = Path(slot.image_bytes_path).read_bytes()
             img_dir = book_dir / folder_name / "IMG"
             img_dir.mkdir(parents=True, exist_ok=True)
             img_path = img_dir / f"{filename}.png"
-            img_path.write_bytes(image_result.image_bytes)
+            img_path.write_bytes(img_bytes)
             recipe = recipe.model_copy(update={"image_path": str(img_path)})
-            status = "[green]✓[/green]" if image_result.success else "[yellow]⚠[/yellow]"
-            console.print(f"{status} Image sauvegardée : {img_path}")
+            console.print(f"[green]✓[/green] Image sauvegardée : {img_path}")
 
-        # Save to structured subfolders
         md_dir = book_dir / folder_name / "Md"
         json_dir = book_dir / folder_name / "JSON"
-        log_dir = book_dir / folder_name / "LOG"
         md_dir.mkdir(parents=True, exist_ok=True)
         json_dir.mkdir(parents=True, exist_ok=True)
-        log_dir.mkdir(parents=True, exist_ok=True)
 
         md_path = md_dir / f"{filename}.md"
         md_path.write_text(formatter.to_markdown(recipe), encoding="utf-8")
         json_path = json_dir / f"{filename}.json"
         json_path.write_text(formatter.to_json(recipe), encoding="utf-8")
-        path = md_path
         console.print(f"[green]✓ Sauvegardé : {md_path}[/green]")
         console.print(f"[green]✓ Sauvegardé : {json_path}[/green]")
-        log_path = formatter.write_log(recipe, rlog, path, log_dir=log_dir)
 
-        if recipe.validation_warnings:
-            gi_count = sum(1 for w in recipe.validation_warnings if "Ambiguïté IG" in w)
-            suffix = f" dont {gi_count} ambiguïté(s) IG" if gi_count else ""
-            console.print(
-                f"[yellow]⚠ Log écrit : {log_path} "
-                f"({len(recipe.validation_warnings)} avertissement(s){suffix})[/yellow]"
+        if slot.brief_json:
+            brief = RecipeBrief.model_validate_json(slot.brief_json)
+            dedup.register(
+                recipe,
+                main_ingredient=brief.main_ingredient,
+                cuisine_style=brief.cuisine_style,
+                ingredients_sketch=brief.ingredients_sketch,
+                meal_type=slot.meal_type,
+                db_path=dedup_db_path,
             )
-        else:
-            console.print(f"[dim]Log écrit : {log_path}[/dim]")
-        # Extract ideation metadata for diversity tracking
-        ideation_details = {}
-        for stage in rlog.stages:
-            if stage.stage == "ideation":
-                ideation_details = stage.details
-                break
-        dedup.register(
-            recipe,
-            main_ingredient=ideation_details.get("main_ingredient", ""),
-            cuisine_style=ideation_details.get("cuisine_style", ""),
-            ingredients_sketch=ideation_details.get("ingredients_sketch", []),
-            db_path=dedup_db_path,
-        )
-
-    return True
+        saved += 1
+    return saved
 
 
 @app.command()
@@ -190,6 +259,15 @@ def generate(
     no_image: Annotated[bool, typer.Option(
         "--no-image",
         help="Désactiver la génération d'image pour la recette."
+    )] = False,
+    batch: Annotated[bool, typer.Option(
+        "--batch",
+        help="Utiliser le Batch API Gemini (50%% de réduction, traitement asynchrone)."
+    )] = False,
+    review: Annotated[bool, typer.Option(
+        "--review",
+        help="Pause après l'idéation : écrit un fichier de revue, puis quitte. "
+             "Reprendre avec : generate-resume <run_id>."
     )] = False,
 ) -> None:
     """Génère une ou plusieurs recettes low-GI & minceur pour 2 personnes.
@@ -224,6 +302,99 @@ def generate(
         summary = ", ".join(f"{v} {k}" for k, v in sorted(dist.items()))
         console.print(f"\n[bold cyan]Génération de {total} recettes : {summary}[/bold cyan]\n")
 
+    # ── Batch mode ──────────────────────────────────────
+    if batch:
+        from src.config import BATCH_STATE_DIR, GENERATED_DIR
+        from src.pipeline import batch_orchestrator, review as review_mod
+
+        book_dir = GENERATED_DIR / book
+        book_dir.mkdir(parents=True, exist_ok=True)
+        dedup_db_path = book_dir / "dedup.db"
+
+        state = batch_orchestrator.run_batch(
+            meal_types=meal_types,
+            main_ingredient=main_ingredient,
+            cuisine_hint=cuisine,
+            appliance=appliance_key,
+            exclusions=exclusions,
+            book_name=book,
+            generate_image=not no_image,
+            dedup_db_path=dedup_db_path,
+            pause_after_ideation=review,
+        )
+
+        if review and state.pause_after_ideation:
+            review_path = review_mod.write_review_file(state, BATCH_STATE_DIR)
+            console.print(f"\n[bold cyan]Fichier de revue : {review_path}[/bold cyan]")
+            console.print(
+                f"[dim]Décochez les recettes à rejeter puis :[/dim] "
+                f"docker compose run app generate-resume {state.run_id}"
+            )
+            return
+
+        saved = _save_batch_outputs(state, book_dir, dedup_db_path, save)
+        console.print(f"\n[bold green]✓ {saved} recette(s) sauvegardée(s) via Batch API[/bold green]")
+        return
+
+    # ── Real-time + review : run only ideation, then pause ──
+    if review:
+        from src.config import BATCH_STATE_DIR, GENERATED_DIR
+        from src.pipeline import orchestrator, review as review_mod
+        from src.pipeline.batch_state import BatchRunState, RecipeSlot
+
+        book_dir = GENERATED_DIR / book
+        book_dir.mkdir(parents=True, exist_ok=True)
+        dedup_db_path = book_dir / "dedup.db"
+
+        slots: list[RecipeSlot] = []
+        for i, mt in enumerate(meal_types):
+            console.print(f"\n[bold cyan]Idéation {i+1}/{len(meal_types)} — {mt}[/bold cyan]")
+            try:
+                brief, attempts = orchestrator.ideate_only(
+                    main_ingredient=main_ingredient,
+                    cuisine_hint=cuisine,
+                    appliance=appliance_key,
+                    exclusions=exclusions,
+                    meal_type=mt,
+                    dedup_db_path=dedup_db_path,
+                )
+                slots.append(RecipeSlot(
+                    index=i,
+                    meal_type=mt,
+                    main_ingredient=main_ingredient,
+                    cuisine_hint=cuisine,
+                    brief_json=brief.model_dump_json(),
+                    status="stage2",
+                    diversity_attempts=attempts,
+                ))
+            except Exception as e:  # noqa: BLE001
+                console.print(f"[red]✗ Idéation échouée pour {mt} : {e}[/red]")
+                slots.append(RecipeSlot(
+                    index=i, meal_type=mt,
+                    main_ingredient=main_ingredient, cuisine_hint=cuisine,
+                    status="failed", error=str(e),
+                ))
+
+        state = BatchRunState(
+            book_name=book,
+            appliance=appliance_key,
+            exclusions=exclusions,
+            generate_image=not no_image,
+            mode="realtime",
+            pause_after_ideation=True,
+            current_wave="review_pending",
+            slots=slots,
+        )
+        state.save(BATCH_STATE_DIR)
+        review_path = review_mod.write_review_file(state, BATCH_STATE_DIR)
+        console.print(f"\n[bold cyan]Fichier de revue : {review_path}[/bold cyan]")
+        console.print(
+            f"[dim]Décochez les recettes à rejeter puis :[/dim] "
+            f"docker compose run app generate-resume {state.run_id}"
+        )
+        return
+
+    # ── Real-time mode (default) ──────────────────────
     success = 0
     failed = 0
 
@@ -403,6 +574,7 @@ def create_book(
 @app.command("export-book")
 def export_book(
     name: Annotated[str, typer.Argument(help="Nom du livre à exporter")],
+    host_data_path: Annotated[str, typer.Option("--host-data-path", help="Chemin Windows vers le dossier data/ (pour les chemins d'images)")] = "",
 ) -> None:
     """Exporte toutes les recettes d'un livre en fichier CSV (tab-delimited, UTF-16)."""
     from src.config import GENERATED_DIR
@@ -414,13 +586,230 @@ def export_book(
         raise typer.Exit(1)
 
     source_dirs = [book_dir / folder / "Md" for folder in MEAL_TYPE_FOLDERS.values()]
-    output_path = book_dir / "Export" / "recipes_indesign.txt"
+    output_dir = book_dir / "Export"
 
-    count = build_indesign_txt(source_dirs, output_path)
+    count = build_indesign_txt(source_dirs, output_dir, host_base_path=host_data_path)
     if count == 0:
         console.print("[yellow]Aucune recette .md trouvée dans le livre.[/yellow]")
     else:
-        console.print(f"[green]✓ Export créé : {output_path} ({count} recettes)[/green]")
+        console.print(f"[green]✓ Export créé dans {output_dir}/ ({count} recettes)[/green]")
+
+
+@app.command("batch-status")
+def batch_status(
+    run_id: Annotated[str | None, typer.Argument(help="ID du batch (optionnel, liste tous si omis)")] = None,
+) -> None:
+    """Affiche le statut d'un batch ou liste tous les batchs."""
+    from src.config import BATCH_STATE_DIR
+    from src.pipeline.batch_state import BatchRunState
+
+    if run_id is None:
+        runs = BatchRunState.list_runs(BATCH_STATE_DIR)
+        if not runs:
+            console.print("[dim]Aucun batch trouvé.[/dim]")
+            return
+        t = Table(title="Batchs de génération")
+        t.add_column("Run ID", style="cyan")
+        t.add_column("Livre")
+        t.add_column("Vague")
+        t.add_column("Total", justify="right")
+        t.add_column("Terminées", justify="right", style="green")
+        t.add_column("Échouées", justify="right", style="red")
+        t.add_column("Ignorées", justify="right", style="dim")
+        t.add_column("En cours", justify="right", style="yellow")
+        for r in runs:
+            t.add_row(
+                r["run_id"][:12] + "...",
+                r["book_name"],
+                r["current_wave"],
+                str(r["total"]),
+                str(r["done"]),
+                str(r["failed"]),
+                str(r.get("skipped", 0)),
+                str(r["in_progress"]),
+            )
+        console.print(t)
+        return
+
+    try:
+        state = BatchRunState.load(BATCH_STATE_DIR, run_id)
+    except FileNotFoundError:
+        console.print(f"[red]Batch {run_id} introuvable.[/red]")
+        raise typer.Exit(1)
+
+    t = Table(title=f"Batch {state.run_id}")
+    t.add_column("#", style="dim")
+    t.add_column("Repas")
+    t.add_column("Statut")
+    t.add_column("Tentatives D/C/I")
+    t.add_column("Erreur")
+
+    for slot in state.slots:
+        status_icon = {
+            "done": "[green]✓[/green]",
+            "failed": "[red]✗[/red]",
+            "skipped": "[dim]⊘ ignorée[/dim]",
+        }.get(slot.status, f"[yellow]{slot.status}[/yellow]")
+        t.add_row(
+            str(slot.index),
+            slot.meal_type,
+            status_icon,
+            f"{slot.diversity_attempts}/{slot.correction_attempts}/{slot.image_attempts}",
+            slot.error or "",
+        )
+    console.print(t)
+    console.print(f"Vague courante : [cyan]{state.current_wave}[/cyan]")
+
+
+@app.command("batch-resume")
+def batch_resume(
+    run_id: Annotated[str, typer.Argument(help="ID du batch à reprendre")],
+) -> None:
+    """Reprend un batch interrompu depuis l'état sauvegardé."""
+    from src.config import BATCH_STATE_DIR, GENERATED_DIR
+    from src.pipeline import batch_orchestrator
+    from src.pipeline.batch_state import BatchRunState
+
+    try:
+        state = BatchRunState.load(BATCH_STATE_DIR, run_id)
+    except FileNotFoundError:
+        console.print(f"[red]Batch {run_id} introuvable.[/red]")
+        raise typer.Exit(1)
+
+    book_dir = GENERATED_DIR / state.book_name
+    book_dir.mkdir(parents=True, exist_ok=True)
+    dedup_db_path = book_dir / "dedup.db"
+
+    batch_orchestrator.run_batch(
+        meal_types=[s.meal_type for s in state.slots],
+        appliance=state.appliance,
+        exclusions=state.exclusions,
+        book_name=state.book_name,
+        generate_image=state.generate_image,
+        dedup_db_path=dedup_db_path,
+        resume_run_id=run_id,
+    )
+
+
+def _resume_realtime(state, book_dir: Path, dedup_db_path: Path, output: str, save: bool) -> None:
+    """Resume a real-time run after review: draft + save kept slots."""
+    from src.config import BATCH_STATE_DIR
+    from src.models.recipe import RecipeBrief
+    from src.pipeline import orchestrator
+
+    pending = [s for s in state.slots if s.status == "stage2" and s.brief_json]
+    total = len(pending)
+    success = 0
+    failed = 0
+
+    for i, slot in enumerate(pending, 1):
+        console.print(f"\n[bold]{'═' * 60}[/bold]")
+        console.print(f"[bold cyan]Recette {i}/{total} — {slot.meal_type}[/bold cyan]")
+        console.print(f"[bold]{'═' * 60}[/bold]")
+
+        brief = RecipeBrief.model_validate_json(slot.brief_json)
+        try:
+            recipe, rlog, image_result = orchestrator.generate_from_brief(
+                brief,
+                appliance=state.appliance,
+                exclusions=state.exclusions,
+                meal_type=slot.meal_type,
+                main_ingredient=slot.main_ingredient,
+                generate_image=state.generate_image,
+                diversity_attempts=slot.diversity_attempts,
+                ideation_source="reviewed",
+            )
+        except RuntimeError as e:
+            console.print(f"[bold red]Erreur :[/bold red] {e}")
+            slot.status = "failed"
+            slot.error = str(e)
+            state.save(BATCH_STATE_DIR)
+            failed += 1
+            continue
+
+        ok = _save_realtime_output(
+            recipe=recipe,
+            rlog=rlog,
+            image_result=image_result,
+            meal_type=slot.meal_type,
+            book_dir=book_dir,
+            dedup_db_path=dedup_db_path,
+            output=output,
+            save=save,
+            label=f"[{i}/{total}] ",
+        )
+        if ok:
+            slot.status = "done"
+            success += 1
+        else:
+            slot.status = "failed"
+            failed += 1
+        state.save(BATCH_STATE_DIR)
+
+    state.current_wave = "completed"
+    state.save(BATCH_STATE_DIR)
+
+    console.print(f"\n[bold]{'═' * 60}[/bold]")
+    console.print(
+        f"[bold green]✓ {success} recette(s) générée(s)[/bold green]"
+        + (f" [bold red]| {failed} échec(s)[/bold red]" if failed else "")
+    )
+
+
+@app.command("generate-resume")
+def generate_resume(
+    run_id: Annotated[str, typer.Argument(help="ID de la run à reprendre")],
+    output: Annotated[str, typer.Option("--output", "-o", help="Format: markdown, json")] = "markdown",
+    save: Annotated[bool, typer.Option("--save/--no-save", help="Sauvegarder dans data/generated_recipes/")] = True,
+) -> None:
+    """Reprend une run après revue des idéations (--review).
+
+    Lit `data/batch_state/{run_id}_review.md`, applique les choix (lignes décochées →
+    recettes ignorées), puis exécute les étapes restantes (réel ou batch selon la run).
+    """
+    from src.config import BATCH_STATE_DIR, GENERATED_DIR
+    from src.pipeline import batch_orchestrator, review as review_mod
+    from src.pipeline.batch_state import BatchRunState
+
+    try:
+        state = BatchRunState.load(BATCH_STATE_DIR, run_id)
+    except FileNotFoundError:
+        console.print(f"[red]Run {run_id} introuvable.[/red]")
+        raise typer.Exit(1)
+
+    book_dir = GENERATED_DIR / state.book_name
+    book_dir.mkdir(parents=True, exist_ok=True)
+    dedup_db_path = book_dir / "dedup.db"
+
+    if state.pause_after_ideation and not state.review_applied:
+        review_path = BATCH_STATE_DIR / f"{run_id}_review.md"
+        if not review_path.exists():
+            console.print(f"[red]Fichier de revue introuvable : {review_path}[/red]")
+            raise typer.Exit(1)
+        decisions = review_mod.parse_review_file(review_path)
+        kept, skipped = review_mod.apply_review_decisions(state, decisions)
+        state.save(BATCH_STATE_DIR)
+        console.print(f"[cyan]Revue appliquée : {kept} gardée(s), {skipped} rejetée(s)[/cyan]")
+        if kept == 0:
+            console.print("[yellow]Aucune recette gardée. Arrêt.[/yellow]")
+            return
+
+    if state.mode == "realtime":
+        _resume_realtime(state, book_dir, dedup_db_path, output, save)
+        return
+
+    # Batch mode resume
+    state = batch_orchestrator.run_batch(
+        meal_types=[s.meal_type for s in state.slots],
+        appliance=state.appliance,
+        exclusions=state.exclusions,
+        book_name=state.book_name,
+        generate_image=state.generate_image,
+        dedup_db_path=dedup_db_path,
+        resume_run_id=run_id,
+    )
+    saved = _save_batch_outputs(state, book_dir, dedup_db_path, save)
+    console.print(f"\n[bold green]✓ {saved} recette(s) sauvegardée(s) via Batch API[/bold green]")
 
 
 if __name__ == "__main__":

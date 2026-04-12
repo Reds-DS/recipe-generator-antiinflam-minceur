@@ -8,8 +8,8 @@ from rich.console import Console
 from src.config import settings
 from src.cooking.quantity_checker import build_correction_prompt as build_quantity_correction
 from src.cooking.quantity_checker import check_quantities
-from src.dedup.checker import check_diversity, get_existing_summary
-from src.models.recipe import Recipe, RecipeLog, StageLogEntry
+from src.dedup.checker import check_cross_meal_diversity, check_diversity, get_existing_summary
+from src.models.recipe import Recipe, RecipeBrief, RecipeLog, StageLogEntry
 from src.pipeline import (
     stage_01_ideation,
     stage_02_draft,
@@ -25,57 +25,89 @@ from src.pipeline.stage_07_image import ImageResult
 console = Console()
 MAX_CORRECTION_LOOPS = 2
 MAX_CRITIC_LOOPS = 1  # original + 1 retry = 2 total attempts
+MAX_DIVERSITY_RETRIES = 3
 
 
-def generate(
+def ideate_only(
+    *,
     main_ingredient: str | None = None,
     cuisine_hint: str | None = None,
     appliance: str = "air_fryer",
     exclusions: list[str] | None = None,
     meal_type: str = "diner",
     dedup_db_path: Path | None = None,
-    generate_image: bool = True,
-) -> tuple[Recipe, RecipeLog, ImageResult | None]:
-    technique = appliance  # maps directly to CIQUAL technique keys
+) -> tuple[RecipeBrief, int]:
+    """Run Stage 1 ideation with diversity-aware retry loop. Returns (brief, attempts_used)."""
+    existing_summary = get_existing_summary(db_path=dedup_db_path, meal_type=meal_type)
+    diversity_context = existing_summary.to_prompt_block() + existing_summary.to_cross_meal_block()
 
-    rlog = RecipeLog(
-        main_ingredient=main_ingredient,
-        appliance=appliance,
-        meal_type=meal_type,
-        exclusions=exclusions or [],
-    )
-
-    # Approach A — Build diversity context from existing recipes
-    existing_summary = get_existing_summary(db_path=dedup_db_path)
-    diversity_context = existing_summary.to_prompt_block()
-
-    # Stage 1 — Ideation (with diversity-aware retry loop — Approach C)
-    MAX_DIVERSITY_RETRIES = 3
-    brief = None
+    brief: RecipeBrief | None = None
+    diversity_attempt = 0
     for diversity_attempt in range(1, MAX_DIVERSITY_RETRIES + 1):
         with console.status(f"[bold cyan]Étape 1/6 — Idéation (tentative {diversity_attempt})..."):
-            brief = stage_01_ideation.run(
-                main_ingredient=main_ingredient,
-                cuisine_hint=cuisine_hint,
-                appliance=appliance,
-                exclusions=exclusions,
-                meal_type=meal_type,
-                diversity_context=diversity_context,
-            )
+            try:
+                brief = stage_01_ideation.run(
+                    main_ingredient=main_ingredient,
+                    cuisine_hint=cuisine_hint,
+                    appliance=appliance,
+                    exclusions=exclusions,
+                    meal_type=meal_type,
+                    diversity_context=diversity_context,
+                )
+            except (ValueError, Exception) as e:
+                console.print(f"[yellow]⚠ Erreur de parsing (tentative {diversity_attempt}) : {e}[/yellow]")
+                if diversity_attempt < MAX_DIVERSITY_RETRIES:
+                    diversity_context = (
+                        existing_summary.to_prompt_block()
+                        + existing_summary.to_cross_meal_block()
+                        + "\n\nTENTATIVE PRÉCÉDENTE ÉCHOUÉE (erreur technique). Réessaye."
+                    )
+                    continue
+                raise
 
-        # Approach C — Post-ideation diversity gate
         div_result = check_diversity(brief.main_ingredient, brief.ingredients_sketch, db_path=dedup_db_path)
         if div_result.is_diverse:
-            break
+            cross_result = check_cross_meal_diversity(
+                brief.main_ingredient, brief.ingredients_sketch, meal_type, db_path=dedup_db_path,
+            )
+            if cross_result.is_diverse:
+                break
+            div_result = cross_result
         console.print(f"[yellow]⚠ Diversité insuffisante (tentative {diversity_attempt}) : {div_result.reason}[/yellow]")
         if diversity_attempt < MAX_DIVERSITY_RETRIES:
-            # Reinforce diversity in next attempt by adding the rejection reason
-            diversity_context = existing_summary.to_prompt_block() + (
-                f"\n\nTENTATIVE PRÉCÉDENTE REJETÉE : {div_result.reason}"
+            diversity_context = (
+                existing_summary.to_prompt_block()
+                + existing_summary.to_cross_meal_block()
+                + f"\n\nTENTATIVE PRÉCÉDENTE REJETÉE : {div_result.reason}"
             )
 
     assert brief is not None
     console.print(f"[green]✓[/green] Idée : [bold]{brief.title_candidate}[/bold]")
+    return brief, diversity_attempt
+
+
+def generate_from_brief(
+    brief: RecipeBrief,
+    *,
+    appliance: str = "air_fryer",
+    exclusions: list[str] | None = None,
+    meal_type: str = "diner",
+    main_ingredient: str | None = None,
+    generate_image: bool = True,
+    diversity_attempts: int = 0,
+    ideation_source: str = "pre-reviewed",
+) -> tuple[Recipe, RecipeLog, ImageResult | None]:
+    """Run Stages 2–7 from an already-accepted brief.
+
+    Used by both the live `generate()` path (after `ideate_only`) and the
+    review-resume path (where briefs were ideated in a prior session).
+    """
+    rlog = RecipeLog(
+        main_ingredient=main_ingredient or brief.main_ingredient,
+        appliance=appliance,
+        meal_type=meal_type,
+        exclusions=exclusions or [],
+    )
     rlog.stages.append(StageLogEntry(
         stage="ideation",
         status="ok",
@@ -86,7 +118,8 @@ def generate(
             "flavour_profile": brief.flavour_profile,
             "cuisine_style": brief.cuisine_style,
             "ingredients_sketch": brief.ingredients_sketch,
-            "diversity_attempts": diversity_attempt,
+            "diversity_attempts": diversity_attempts,
+            "source": ideation_source,
         },
     ))
 
@@ -351,3 +384,32 @@ def generate(
 
     console.print(f"\n[bold green]✓ Recette générée : {recipe.title}[/bold green]")
     return recipe, rlog, image_result
+
+
+def generate(
+    main_ingredient: str | None = None,
+    cuisine_hint: str | None = None,
+    appliance: str = "air_fryer",
+    exclusions: list[str] | None = None,
+    meal_type: str = "diner",
+    dedup_db_path: Path | None = None,
+    generate_image: bool = True,
+) -> tuple[Recipe, RecipeLog, ImageResult | None]:
+    brief, diversity_attempts = ideate_only(
+        main_ingredient=main_ingredient,
+        cuisine_hint=cuisine_hint,
+        appliance=appliance,
+        exclusions=exclusions,
+        meal_type=meal_type,
+        dedup_db_path=dedup_db_path,
+    )
+    return generate_from_brief(
+        brief,
+        appliance=appliance,
+        exclusions=exclusions,
+        meal_type=meal_type,
+        main_ingredient=main_ingredient,
+        generate_image=generate_image,
+        diversity_attempts=diversity_attempts,
+        ideation_source="live",
+    )
