@@ -9,5 +9,8 @@ dist/
 .pytest_cache/
 data/generated_recipes/
 data/*.db
+data/*.log
 data/ciqual_2025.csv
 data/ciqual/
+data/batch_state/
+.claude/

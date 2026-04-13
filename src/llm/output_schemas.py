@@ -96,10 +96,40 @@ class RecipeDraftOutput(BaseModel):
         description="Si ne se conserve pas : 6-7 mots (ex: 'À déguster immédiatement, ne se conserve pas.'). "
         "Si se conserve : 'Se conserve X h dans un ... ; réchauffez ...'"
     )
-    nutrition_per_serving: DraftNutritionPerServing = Field(
-        description="Estimation nutritionnelle par portion (pour 1 personne sur 2). Basée sur les quantités et ingrédients de la recette."
-    )
     air_fryer: DraftAirFryer | None = None
+
+
+# ── Nutrition (Stage 4) ───────────────────────────────────────
+
+class NutritionIngredientPick(BaseModel):
+    """LLM's chosen CIQUAL entry + arithmetic for one ingredient (for the whole 2-serving recipe)."""
+    ingredient_name: str
+    ciqual_alim_code: int | None = Field(
+        None, description="Code CIQUAL choisi ; null si aucun candidat ne convient (valeurs alors estimées par le LLM)."
+    )
+    ciqual_name: str | None = None
+    quantity_g: float = Field(gt=0)
+    calories_kcal: float = Field(ge=0)
+    protein_g: float = Field(ge=0)
+    carbs_g: float = Field(ge=0)
+    fat_g: float = Field(ge=0)
+    fiber_g: float = Field(ge=0)
+    sodium_mg: float = Field(ge=0)
+    sugar_g: float = Field(ge=0)
+
+
+class NutritionOutput(BaseModel):
+    """Stage 4 — LLM computes per-serving totals from CIQUAL candidates."""
+    per_ingredient: list[NutritionIngredientPick] = Field(
+        description="Un élément par ingrédient de la recette, dans l'ordre fourni."
+    )
+    per_serving: DraftNutritionPerServing = Field(
+        description="Valeurs par portion (total / 2). Arrondir à 1 décimale."
+    )
+    reasoning: str = Field(
+        default="",
+        description="1-2 phrases sur les choix difficiles ou ingrédients sans candidat adéquat.",
+    )
 
 
 class FormattedRecipeOutput(BaseModel):

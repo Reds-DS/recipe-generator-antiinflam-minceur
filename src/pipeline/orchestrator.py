@@ -203,22 +203,35 @@ def generate_from_brief(
         rlog.draft_attempts = len(draft_log_entries)
         rlog.stages.extend(draft_log_entries)
 
-        # Stage 4 — Nutrition (skipped: using LLM-estimated values from Stage 2)
-        # CIQUAL code is preserved in stage_04_nutrition / src.nutrition but not called.
-        nutrition = draft.llm_nutrition
-        assert nutrition is not None, "LLM nutrition missing from draft — Stage 2 should always provide it"
-        nutrition_warnings: list[str] = []
+        # Stage 4 — Nutrition (LLM-computed, CIQUAL-grounded)
+        with console.status("[bold cyan]Étape 4 — Nutrition (CIQUAL via LLM)..."):
+            nutrition, nutrition_warnings = stage_04_nutrition.run(draft, technique=appliance)
 
-        console.print(f"[green]✓[/green] Nutrition (source : LLM) — {nutrition.calories_kcal:.0f} kcal/portion")
+        console.print(
+            f"[green]✓[/green] Nutrition ({nutrition.source}, {nutrition.confidence}) — "
+            f"{nutrition.calories_kcal:.0f} kcal/portion"
+        )
+        for w in nutrition_warnings:
+            console.print(f"[yellow]  ⚠ {w}[/yellow]")
 
+        total_ings = len(draft.ingredients) or 1
+        alias_hits = getattr(draft, "_nutrition_alias_hits", 0)
+        matcher_hits = getattr(draft, "_nutrition_matcher_hits", 0)
+        match_sources = getattr(draft, "_nutrition_match_sources", [])
         rlog.stages.append(StageLogEntry(
             stage="nutrition",
-            status="ok",
+            status="ok" if nutrition.confidence != "low" else "warning",
+            warnings=nutrition_warnings,
             details={
                 "source": nutrition.source,
                 "confidence": nutrition.confidence,
-                "missing_ingredients": [],
-                "llm_nutrition": nutrition.model_dump(),
+                "missing_ingredients": nutrition.missing_ingredients,
+                "nutrition": nutrition.model_dump(),
+                "alias_hits": alias_hits,
+                "matcher_hits": matcher_hits,
+                "ciqual_hit_rate": round((alias_hits + matcher_hits) / total_ings, 3),
+                "alias_hit_rate": round(alias_hits / total_ings, 3),
+                "match_sources": match_sources,
             },
         ))
 

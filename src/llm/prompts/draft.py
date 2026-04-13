@@ -17,11 +17,10 @@ RÈGLES ABSOLUES — ANTI-HALLUCINATION :
 2. Chaque ingrédient doit avoir une quantité EXACTE en grammes (quantity_g) \
    ET un affichage lisible (quantity_display). \
    Les expressions vagues sont INTERDITES : "un peu de", "quelques", "à goût", "généreusement".
-3. Estime les valeurs nutritionnelles PAR PORTION (pour 1 personne sur 2) \
-   dans le champ nutrition_per_serving, en te basant sur les quantités et ingrédients de la recette. \
-   Les 7 champs obligatoires : calories_kcal, protein_g, carbs_g, fat_g, fiber_g, sodium_mg, sugar_g. \
-   Pour chaque ingrédient, estime aussi carbs_per_100g (glucides pour 100 g de cet ingrédient) — \
-   cette valeur est utilisée pour calculer la charge glycémique. Sois aussi précis que possible.
+3. Pour chaque ingrédient, estime carbs_per_100g (glucides pour 100 g de cet \
+   ingrédient) — cette valeur sert au calcul de la charge glycémique. \
+   Les autres valeurs nutritionnelles de la recette seront calculées \
+   ultérieurement à partir de la table CIQUAL, ne les estime pas ici.
 4. Les instructions doivent contenir des temps et températures PRÉCIS, \
    mais NE PAS répéter les quantités d'ingrédients (elles sont dans la liste d'ingrédients). \
    Interdit : "cuire brièvement", "chauffer jusqu'à cuisson", "assaisonner généreusement".

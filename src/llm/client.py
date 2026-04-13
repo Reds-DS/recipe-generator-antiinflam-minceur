@@ -141,57 +141,6 @@ def generate_image_with_fallback(
         return generate_image(prompt, fallback_model, image_size), fallback_model
 
 
-# ── Batch API helpers ──────────────────────────────────────
-
-
-def create_batch_job(
-    model: str,
-    requests: list[dict],
-    display_name: str,
-) -> object:
-    """Submit inline requests to Gemini Batch API. Returns batch job object."""
-    client = _get_google()
-    return client.batches.create(
-        model=model,
-        src=requests,
-        config={"display_name": display_name},
-    )
-
-
-def poll_batch_job(job_name: str) -> object:
-    """Get current status of a batch job."""
-    client = _get_google()
-    return client.batches.get(name=job_name)
-
-
-def build_batch_request(
-    system: str,
-    user: str,
-    max_tokens: int,
-    thinking_budget: int,
-) -> dict:
-    """Build a single inline request dict for text-only batch submission."""
-    return {
-        "contents": [{"parts": [{"text": user}], "role": "user"}],
-        "config": {
-            "system_instruction": {"parts": [{"text": system}]},
-            "response_mime_type": "application/json",
-            "max_output_tokens": max_tokens + thinking_budget,
-        },
-    }
-
-
-def build_batch_image_request(prompt: str, image_size: str = "2K") -> dict:
-    """Build an inline request dict for image generation batch submission."""
-    return {
-        "contents": [{"parts": [{"text": prompt}], "role": "user"}],
-        "config": {
-            "response_modalities": ["TEXT", "IMAGE"],
-            "image_config": {"image_size": image_size, "aspect_ratio": "1:1"},
-        },
-    }
-
-
 # ── Multimodal helpers ─────────────────────────────────────
 
 

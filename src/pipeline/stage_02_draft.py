@@ -1,7 +1,7 @@
 """
 Stage 2 — Draft Generation
-LLM expands the brief into a full RecipeDraft with exact quantities, instructions,
-and estimated nutritional values.
+LLM expands the brief into a full RecipeDraft with exact quantities and
+instructions. Nutrition is computed later in Stage 4.
 """
 import json
 
@@ -11,7 +11,6 @@ from src.diet_rules.engine import DietRuleEngine
 from src.llm import client as llm
 from src.llm.output_schemas import RecipeDraftOutput
 from src.llm.prompts import draft as draft_prompts
-from src.models.nutrition import NutritionInfo
 from src.models.recipe import AirFryerSettings, Ingredient, RecipeBrief, RecipeDraft
 
 MAX_RETRIES = 2
@@ -42,20 +41,6 @@ def _parse_draft(output: RecipeDraftOutput, brief: RecipeBrief, model: str, meal
             notes=af.notes,
         )
 
-    # Build NutritionInfo from LLM estimates
-    n = output.nutrition_per_serving
-    llm_nutrition = NutritionInfo(
-        calories_kcal=n.calories_kcal,
-        protein_g=n.protein_g,
-        carbs_g=n.carbs_g,
-        fat_g=n.fat_g,
-        fiber_g=n.fiber_g,
-        sodium_mg=n.sodium_mg,
-        sugar_g=n.sugar_g,
-        source="llm",
-        confidence="medium",
-    )
-
     draft = RecipeDraft(
         title=output.title,
         intro=output.intro,
@@ -69,16 +54,16 @@ def _parse_draft(output: RecipeDraftOutput, brief: RecipeBrief, model: str, meal
         variation=output.variation,
         conservation=output.conservation,
         air_fryer=air_fryer,
-        llm_nutrition=llm_nutrition,
         llm_model=model,
     )
 
-    # Set transient attributes for diet rules (same attrs Stage 4 normally sets)
-    object.__setattr__(draft, "_nutrition", llm_nutrition)
-    object.__setattr__(draft, "_total_carbs_per_serving_g", llm_nutrition.carbs_g)
+    # Per-ingredient carbs for pre-nutrition diet check (before Stage 4 runs).
+    total_carbs_per_serving = 0.0
     for ing, out_ing in zip(draft.ingredients, output.ingredients):
         carbs_per_serving = (out_ing.carbs_per_100g * ing.quantity_g / 100.0) / 2
         object.__setattr__(ing, "_carbs_per_serving_g", carbs_per_serving)
+        total_carbs_per_serving += carbs_per_serving
+    object.__setattr__(draft, "_total_carbs_per_serving_g", total_carbs_per_serving)
 
     return draft
 

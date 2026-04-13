@@ -12,7 +12,7 @@ class NutritionInfo(BaseModel):
     fiber_g: float = Field(ge=0)
     sodium_mg: float = Field(ge=0)
     sugar_g: float = Field(ge=0)
-    source: Literal["ciqual", "open_food_facts", "mixed", "fallback", "llm"] = "fallback"
+    source: Literal["ciqual", "open_food_facts", "mixed", "fallback", "llm", "llm_ciqual"] = "fallback"
     missing_ingredients: list[str] = Field(default_factory=list)
     confidence: Literal["high", "medium", "low"] = "low"
 

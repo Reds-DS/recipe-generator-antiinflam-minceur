@@ -80,7 +80,6 @@ def _render(state: BatchRunState) -> str:
     lines.append(f"# Review ideations — {state.run_id}")
     lines.append("")
     lines.append(f"- Run ID: `{state.run_id}`")
-    lines.append(f"- Mode: {state.mode}")
     lines.append(f"- Book: {state.book_name}")
     lines.append(f"- Generated: {datetime.now().isoformat(timespec='seconds')}")
     lines.append("")

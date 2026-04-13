@@ -9,6 +9,7 @@ GENERATED_DIR = DATA_DIR / "generated_recipes"
 
 CIQUAL_XML_DIR = DATA_DIR / "ciqual"
 CIQUAL_DB = DATA_DIR / "ciqual.db"
+CIQUAL_ALIAS_DB = DATA_DIR / "ciqual_alias.db"
 NUTRITION_CACHE_DB = DATA_DIR / "nutrition_cache.db"
 DEDUP_DB = DATA_DIR / "dedup.db"
 AIR_FRYER_BASELINES = DATA_DIR / "air_fryer_baselines.json"
@@ -31,10 +32,6 @@ class Settings(BaseSettings):
     image_critic_model: str = "gemini-3.1-pro-preview"
     image_size: str = "2K"  # "512", "1K", "2K", or "4K"
     image_generation_enabled: bool = True
-
-    # Batch mode settings
-    batch_poll_interval_s: int = 30
-    batch_max_wait_h: int = 24
 
 
 settings = Settings()  # type: ignore[call-arg]

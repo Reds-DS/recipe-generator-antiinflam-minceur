@@ -1,24 +1,25 @@
 """
-Persistent state model for batch recipe generation.
-Serialized to data/batch_state/{run_id}.json for resumability.
+Persistent state model for multi-recipe runs with pause/resume support
+(used by the review-and-confirm gate). Class name is historical — this
+module no longer carries any batch-API code.
+Serialized to data/batch_state/{run_id}.json.
 """
 import json
 import uuid
 from datetime import datetime
 from pathlib import Path
-from typing import Literal
 
 from pydantic import BaseModel, Field
 
 
 class RecipeSlot(BaseModel):
-    """Tracks one recipe through the batch pipeline."""
+    """Tracks one recipe through the pipeline."""
 
     index: int
     meal_type: str
     main_ingredient: str | None = None
     cuisine_hint: str | None = None
-    status: str = "pending"  # pending|stage1|stage2|local|stage5b|stage6|image|done|failed|skipped
+    status: str = "pending"  # pending|stage2|done|failed|skipped
 
     # Serialized intermediate results
     brief_json: str | None = None
@@ -48,11 +49,9 @@ class BatchRunState(BaseModel):
     exclusions: list[str] = Field(default_factory=list)
     generate_image: bool = True
     current_wave: str = "init"
-    mode: Literal["realtime", "batch"] = "batch"
     pause_after_ideation: bool = False
     review_applied: bool = False
     slots: list[RecipeSlot] = Field(default_factory=list)
-    batch_job_names: dict[str, str] = Field(default_factory=dict)  # wave → job name
 
     def save(self, state_dir: Path) -> Path:
         """Serialize state to JSON file. Returns the file path."""

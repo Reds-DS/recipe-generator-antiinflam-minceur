@@ -64,7 +64,6 @@ class RecipeDraft(BaseModel):
     variation: str | None = None
     conservation: str | None = None
     air_fryer: AirFryerSettings | None = None
-    llm_nutrition: "NutritionInfo | None" = None
     llm_model: str = ""
     generation_id: str = Field(default_factory=lambda: str(uuid.uuid4()))
 
