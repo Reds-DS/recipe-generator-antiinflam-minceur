@@ -16,17 +16,18 @@ from datetime import datetime
 from pathlib import Path
 
 from src.models.recipe import RecipeBrief
-from src.pipeline.batch_state import BatchRunState
+from src.recipe_pipeline.batch_state import BatchRunState
 
 SLOT_RE = re.compile(r"-\s*\[( |x|X)\].*\[slot:(\d+)\]")
 RESUME_CMD = "docker compose run app generate-resume {run_id}"
 
-MEAL_ORDER: tuple[str, ...] = ("petit-dejeuner", "dejeuner", "collation", "diner")
+MEAL_ORDER: tuple[str, ...] = ("petit-dejeuner", "dejeuner", "collation", "diner", "dessert")
 MEAL_TITLES: dict[str, str] = {
     "petit-dejeuner": "Petit-déjeuner",
     "dejeuner": "Déjeuner",
     "collation": "Collation",
     "diner": "Dîner",
+    "dessert": "Dessert",
 }
 
 

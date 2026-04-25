@@ -3,6 +3,8 @@ Recipe Generator v2 — CLI entry point
 Usage: docker compose run app [COMMAND] [OPTIONS]
 """
 import json
+import os
+import tempfile
 from pathlib import Path
 from typing import Annotated
 
@@ -10,18 +12,29 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
+from src.constants import MEAL_TYPE_FOLDERS, VALID_MEAL_TYPES as _VALID_MEAL_TYPES
+
 app = typer.Typer(help="Générateur de recettes low-GI pour livre de cuisine.")
 console = Console()
 
 
-_VALID_MEAL_TYPES = {"petit-dejeuner", "dejeuner", "collation", "diner"}
-
-MEAL_TYPE_FOLDERS = {
-    "petit-dejeuner": "Petit-déjeuner",
-    "dejeuner": "Déjeuner",
-    "collation": "Collation",
-    "diner": "Dîner",
-}
+def atomic_write_text(path: Path, content: str, encoding: str = "utf-8") -> None:
+    """Écrit `content` dans `path` de manière atomique : tmp file + os.replace."""
+    tmp_fd, tmp_name = tempfile.mkstemp(
+        dir=path.parent,
+        prefix=f".{path.name}.",
+        suffix=".tmp",
+    )
+    try:
+        with os.fdopen(tmp_fd, "w", encoding=encoding) as f:
+            f.write(content)
+        os.replace(tmp_name, path)
+    except BaseException:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
 
 
 def _parse_distribution(distribution: str) -> list[str]:
@@ -130,6 +143,7 @@ def _save_realtime_output(
         cuisine_style=ideation_details.get("cuisine_style", ""),
         ingredients_sketch=ideation_details.get("ingredients_sketch", []),
         meal_type=rlog.meal_type,
+        technique=ideation_details.get("technique", ""),
         db_path=dedup_db_path,
     )
     return True
@@ -151,7 +165,7 @@ def _generate_one(
 ) -> bool:
     """Generate a single recipe. Returns True on success, False on failure."""
     from src.config import GENERATED_DIR
-    from src.pipeline import orchestrator
+    from src.recipe_pipeline import orchestrator
 
     label = f"[{recipe_num}/{total}] " if recipe_num and total else ""
 
@@ -194,11 +208,11 @@ def generate(
     exclude: Annotated[str | None, typer.Option("--exclude", "-e", help="Ingrédients à exclure, séparés par des virgules")] = None,
     output: Annotated[str, typer.Option("--output", "-o", help="Format: markdown, json, text")] = "markdown",
     save: Annotated[bool, typer.Option("--save/--no-save", help="Sauvegarder dans data/generated_recipes/")] = True,
-    meal_type: Annotated[str, typer.Option("--meal-type", "-m", help="Type de repas : petit-dejeuner, dejeuner, collation, diner")] = "diner",
+    meal_type: Annotated[str, typer.Option("--meal-type", "-m", help="Type de repas : petit-dejeuner, dejeuner, collation, diner, dessert")] = "diner",
     count: Annotated[int, typer.Option("--count", "-n", help="Nombre de recettes à générer")] = 1,
     distribution: Annotated[str | None, typer.Option(
         "--distribution", "-d",
-        help="Distribution par type : '2 petit-dejeuner, 3 dejeuner, 3 collation, 2 diner'"
+        help="Distribution par type : '2 petit-dejeuner, 3 dejeuner, 2 dessert, 3 diner'"
     )] = None,
     book: Annotated[str, typer.Option(
         "--book", "-b",
@@ -220,7 +234,7 @@ def generate(
       generate                                    # 1 recette dîner
       generate --count 5                          # 5 recettes dîner
       generate --count 3 --meal-type dejeuner     # 3 recettes déjeuner
-      generate -d "2 petit-dejeuner, 3 dejeuner, 3 collation, 2 diner"  # 10 recettes mixtes
+      generate -d "2 petit-dejeuner, 3 dejeuner, 2 dessert, 3 diner"   # 10 recettes mixtes
     """
     appliance_key = appliance.replace("-", "_")
     exclusions = [e.strip() for e in exclude.split(",")] if exclude else []
@@ -249,8 +263,8 @@ def generate(
     # ── Real-time + review : run only ideation, then pause ──
     if review:
         from src.config import BATCH_STATE_DIR, GENERATED_DIR
-        from src.pipeline import orchestrator, review as review_mod
-        from src.pipeline.batch_state import BatchRunState, RecipeSlot
+        from src.recipe_pipeline import orchestrator, review as review_mod
+        from src.recipe_pipeline.batch_state import BatchRunState, RecipeSlot
 
         book_dir = GENERATED_DIR / book
         book_dir.mkdir(parents=True, exist_ok=True)
@@ -441,7 +455,7 @@ def validate_recipe(
 ) -> None:
     """Valide une recette existante (fichier JSON) sans la régénérer."""
     from src.models.recipe import RecipeDraft
-    from src.pipeline import stage_03_diet_check, stage_04_nutrition, stage_05_cooking
+    from src.recipe_pipeline import stage_03_diet_check, stage_04_nutrition, stage_05_cooking
 
     if not file.exists():
         console.print(f"[red]Fichier introuvable : {file}[/red]")
@@ -541,7 +555,7 @@ def recompute_nutrition(
     from src.config import GENERATED_DIR
     from src.models.recipe import Recipe, RecipeDraft
     from src.output import formatter
-    from src.pipeline import stage_04_nutrition
+    from src.recipe_pipeline import stage_04_nutrition
 
     src_dir = GENERATED_DIR / source
     dst_dir = GENERATED_DIR / dest
@@ -704,13 +718,80 @@ def export_book(
         console.print(f"[green]✓ Export créé dans {output_dir}/ ({count} recettes)[/green]")
 
 
+@app.command("export-recipes-pdf")
+def export_recipes_pdf(
+    book: Annotated[str, typer.Option("--book", "-b", help="Nom du livre")],
+    meal_type: Annotated[str | None, typer.Option("--meal-type", "-m", help="Type de repas à exporter (ex: dessert). Omis = tous.")] = None,
+    title: Annotated[str | None, typer.Option("--title", "-t", help="Nom affiché du livre (défaut : nom du dossier).")] = None,
+) -> None:
+    """Exporte les recettes d'un livre (ou d'un type de repas) en PDF professionnel."""
+    from src.config import GENERATED_DIR
+    from src.constants import MEAL_TYPE_LABELS_FR
+    from src.planning import recipe_loader
+
+    book_dir = GENERATED_DIR / book
+    if not book_dir.exists():
+        console.print(f"[bold red]Erreur :[/bold red] livre introuvable : {book_dir}")
+        raise typer.Exit(1)
+
+    console.print(f"[cyan]Chargement des recettes depuis {book_dir}...[/cyan]")
+    recipes_by_meal = recipe_loader.load_cookbook(book_dir)
+
+    if meal_type:
+        if meal_type not in _VALID_MEAL_TYPES:
+            console.print(
+                f"[bold red]Erreur :[/bold red] --meal-type '{meal_type}' invalide. "
+                f"Valeurs acceptées : {', '.join(sorted(_VALID_MEAL_TYPES))}"
+            )
+            raise typer.Exit(1)
+        recipes = sorted(recipes_by_meal.get(meal_type, []), key=lambda r: r.title)
+        section_title = MEAL_TYPE_LABELS_FR.get(meal_type, meal_type).title() + "s"
+        filename = f"{meal_type}_recipes.pdf"
+    else:
+        recipes = sorted(
+            [r for lst in recipes_by_meal.values() for r in lst],
+            key=lambda r: r.title,
+        )
+        section_title = "Toutes les recettes"
+        filename = "all_recipes.pdf"
+
+    if not recipes:
+        console.print("[yellow]Aucune recette trouvée.[/yellow]")
+        raise typer.Exit(1)
+
+    console.print(f"[cyan]{len(recipes)} recettes à exporter...[/cyan]")
+
+    try:
+        from src.output.pdf import render_recipe_book_pdf
+    except ImportError as e:
+        console.print(
+            f"[bold red]Erreur :[/bold red] WeasyPrint n'est pas installé ({e}). "
+            f"Reconstruis l'image Docker pour activer la sortie PDF."
+        )
+        raise typer.Exit(1)
+
+    with console.status("[bold cyan]Génération du PDF..."):
+        pdf_bytes = render_recipe_book_pdf(
+            recipes=recipes,
+            book_dir=book_dir,
+            section_title=section_title,
+            book_name=title or book,
+        )
+
+    out_dir = book_dir / "Export"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out_path = out_dir / filename
+    out_path.write_bytes(pdf_bytes)
+    console.print(f"[green]✓ PDF exporté : {out_path} ({len(recipes)} recettes)[/green]")
+
+
 @app.command("batch-status")
 def batch_status(
     run_id: Annotated[str | None, typer.Argument(help="ID du batch (optionnel, liste tous si omis)")] = None,
 ) -> None:
     """Affiche le statut d'un batch ou liste tous les batchs."""
     from src.config import BATCH_STATE_DIR
-    from src.pipeline.batch_state import BatchRunState
+    from src.recipe_pipeline.batch_state import BatchRunState
 
     if run_id is None:
         runs = BatchRunState.list_runs(BATCH_STATE_DIR)
@@ -774,7 +855,7 @@ def _resume_realtime(state, book_dir: Path, dedup_db_path: Path, output: str, sa
     """Resume a real-time run after review: draft + save kept slots."""
     from src.config import BATCH_STATE_DIR
     from src.models.recipe import RecipeBrief
-    from src.pipeline import orchestrator
+    from src.recipe_pipeline import orchestrator
 
     pending = [s for s in state.slots if s.status == "stage2" and s.brief_json]
     total = len(pending)
@@ -847,8 +928,8 @@ def generate_resume(
     recettes ignorées), puis génère les recettes gardées.
     """
     from src.config import BATCH_STATE_DIR, GENERATED_DIR
-    from src.pipeline import review as review_mod
-    from src.pipeline.batch_state import BatchRunState
+    from src.recipe_pipeline import review as review_mod
+    from src.recipe_pipeline.batch_state import BatchRunState
 
     try:
         state = BatchRunState.load(BATCH_STATE_DIR, run_id)
@@ -874,6 +955,246 @@ def generate_resume(
             return
 
     _resume_realtime(state, book_dir, dedup_db_path, output, save)
+
+
+@app.command("init-manifest")
+def init_manifest(
+    book: Annotated[str, typer.Option("--book", "-b", help="Nom du livre (dossier dans data/generated_recipes/)")],
+    objective: Annotated[str | None, typer.Option("--objective", help="Objectif du livre (texte libre)")] = None,
+    daily_kcal: Annotated[int | None, typer.Option("--daily-kcal", help="Cible kcal/jour pour le plan")] = None,
+    force: Annotated[bool, typer.Option("--force/--no-force", help="Écrase un manifeste existant")] = False,
+) -> None:
+    """Crée le fichier cookbook.json dans le dossier du livre."""
+    from src.config import GENERATED_DIR
+    from src.planning import manifest as manifest_mod
+
+    book_dir = GENERATED_DIR / book
+    if not book_dir.exists():
+        console.print(f"[bold red]Erreur :[/bold red] livre introuvable : {book_dir}")
+        raise typer.Exit(1)
+
+    path = manifest_mod.manifest_path(book_dir)
+    if path.exists() and not force:
+        console.print(
+            f"[yellow]⚠ Manifeste existant : {path}. "
+            f"Utilise --force pour écraser.[/yellow]"
+        )
+        raise typer.Exit(1)
+
+    manifest = manifest_mod.default_for(
+        cookbook_name=book,
+        objective=objective,
+        daily_kcal=daily_kcal,
+    )
+    written = manifest_mod.save(manifest, book_dir)
+    console.print(f"[green]✓ Manifeste écrit : {written}[/green]")
+    console.print(f"  Objectif : {manifest.objective}")
+    console.print(f"  Cible kcal/jour : {manifest.target_daily_kcal}")
+
+
+@app.command("meal-plan")
+def meal_plan(
+    book: Annotated[str, typer.Option("--book", "-b", help="Nom du livre")],
+    days: Annotated[int, typer.Option("--days", help="Nombre de jours du plan")] = 30,
+    seed: Annotated[int, typer.Option("--seed", help="Graine aléatoire pour reproductibilité")] = 42,
+    output: Annotated[str, typer.Option("--output", "-o", help="Format de sortie : md, json, csv, pdf, all")] = "all",
+    use_llm_aliases: Annotated[bool, typer.Option(
+        "--use-llm-aliases/--no-llm-aliases",
+        help="Utilise un LLM pour fusionner les ingrédients similaires (cache persistant)"
+    )] = True,
+    reset_aliases: Annotated[bool, typer.Option(
+        "--reset-aliases",
+        help="Vide le cache d'alias avant de générer (force un re-calcul LLM)"
+    )] = False,
+) -> None:
+    """Construit un plan de N jours + liste de courses pour un livre."""
+    from datetime import datetime as _dt
+
+    from src.config import GENERATED_DIR
+    from src.output import meal_plan_formatter
+    from src.planning import manifest as manifest_mod
+    from src.planning import meal_planner, recipe_loader
+
+    book_dir = GENERATED_DIR / book
+    if not book_dir.exists():
+        console.print(f"[bold red]Erreur :[/bold red] livre introuvable : {book_dir}")
+        raise typer.Exit(1)
+
+    try:
+        manifest = manifest_mod.load(book_dir)
+    except FileNotFoundError as e:
+        console.print(f"[bold red]Erreur :[/bold red] {e}")
+        raise typer.Exit(1)
+
+    console.print(f"[cyan]Chargement des recettes depuis {book_dir}...[/cyan]")
+    recipes_by_meal = recipe_loader.load_cookbook(book_dir)
+    totals = {mt: len(lst) for mt, lst in recipes_by_meal.items()}
+    summary = ", ".join(f"{v} {k}" for k, v in totals.items())
+    console.print(f"[dim]{summary}[/dim]")
+
+    console.print(f"[cyan]Construction du plan sur {days} jours (seed={seed})...[/cyan]")
+    try:
+        plan = meal_planner.build_plan(
+            recipes_by_meal=recipes_by_meal,
+            manifest=manifest,
+            days=days,
+            seed=seed,
+        )
+    except ValueError as e:
+        console.print(f"[bold red]Erreur :[/bold red] {e}")
+        raise typer.Exit(1)
+
+    if reset_aliases:
+        from src.planning.alias_cache import AliasCache
+        AliasCache(book_dir).reset()
+        console.print(f"[yellow]Cache d'alias vide : {book_dir / 'aliases.db'}[/yellow]")
+
+    recipes_by_id = recipe_loader.flat_index(recipes_by_meal)
+    from src.planning import week_slicer
+
+    if use_llm_aliases:
+        console.print("[cyan]Resolution des alias d'ingredients (LLM)...[/cyan]")
+    weeks = week_slicer.build_weeks(
+        plan, recipes_by_id,
+        book_dir=book_dir,
+        use_llm_aliases=use_llm_aliases,
+    )
+    plan = plan.model_copy(update={"weeks": weeks})
+    for w in weeks:
+        n_items = sum(len(v) for v in w.course_list.items_by_category.values())
+        console.print(f"[dim]  semaine {w.week_number}: {n_items} articles[/dim]")
+
+    out_dir = book_dir / "MealPlan"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    date_tag = _dt.now().strftime("%Y-%m-%d")
+    stem = f"meal_plan_{date_tag}_seed{seed}"
+
+    wrote: list[Path] = []
+    if output in ("md", "all"):
+        p = out_dir / f"{stem}.md"
+        p.write_text(meal_plan_formatter.to_markdown(plan), encoding="utf-8")
+        wrote.append(p)
+    if output in ("json", "all"):
+        p = out_dir / f"{stem}.json"
+        p.write_text(meal_plan_formatter.to_json(plan), encoding="utf-8")
+        wrote.append(p)
+    if output in ("csv", "all"):
+        p = out_dir / f"{stem}.csv"
+        p.write_text(meal_plan_formatter.to_csv(plan), encoding="utf-8")
+        wrote.append(p)
+    if output in ("pdf", "all"):
+        try:
+            from src.output.pdf import render_to_pdf
+        except ImportError as e:
+            console.print(
+                f"[bold red]Erreur :[/bold red] WeasyPrint n'est pas installe ({e}). "
+                f"Reconstruis l'image Docker pour activer la sortie PDF."
+            )
+            raise typer.Exit(1)
+        p = out_dir / f"{stem}.pdf"
+        p.write_bytes(render_to_pdf(plan, book_dir, recipes_by_id))
+        wrote.append(p)
+
+    for p in wrote:
+        console.print(f"[green]OK : {p}[/green]")
+
+    avg_kcal = plan.avg_daily_nutrition.calories_kcal
+    week_counts = [
+        sum(len(v) for v in w.course_list.items_by_category.values())
+        for w in weeks
+    ]
+    console.print(
+        f"\n[bold cyan]Plan :[/bold cyan] {len(plan.days)} jours, "
+        f"{avg_kcal:.0f} kcal/jour en moyenne "
+        f"(cible : {manifest.target_daily_kcal}), {len(weeks)} semaines"
+    )
+    console.print(
+        f"[bold cyan]Listes de courses :[/bold cyan] "
+        f"par semaine : {', '.join(str(c) for c in week_counts)}"
+    )
+
+
+@app.command("regenerate-missing-images")
+def regenerate_missing_images(
+    book: Annotated[str, typer.Option("--book", "-b", help="Nom du livre")],
+    dry_run: Annotated[bool, typer.Option("--dry-run", help="Liste seulement, ne génère rien")] = False,
+) -> None:
+    """Génère uniquement les images manquantes (Stage 7) pour les recettes d'un livre."""
+    import json as _json
+
+    from src.config import GENERATED_DIR
+    from src.models.recipe import Recipe
+    from src.recipe_pipeline import stage_07_image
+
+    book_dir = GENERATED_DIR / book
+    if not book_dir.exists():
+        console.print(f"[bold red]Erreur :[/bold red] livre introuvable : {book_dir}")
+        raise typer.Exit(1)
+
+    # Find recipes whose image_path is None or whose target file is missing.
+    targets: list[tuple[Recipe, Path, Path]] = []  # (recipe, json_path, expected_image_path)
+    for meal_key, folder_name in MEAL_TYPE_FOLDERS.items():
+        json_dir = book_dir / folder_name / "JSON"
+        img_dir = book_dir / folder_name / "IMG"
+        if not json_dir.exists():
+            continue
+        from src.planning.recipe_loader import _normalise_legacy_fields
+        for jp in sorted(json_dir.glob("*.json")):
+            try:
+                raw = _json.loads(jp.read_text(encoding="utf-8"))
+                _normalise_legacy_fields(raw)
+                recipe = Recipe.model_validate(raw)
+            except Exception as e:  # noqa: BLE001
+                console.print(f"[yellow]Recette invalide ignorée : {jp.name} ({e})[/yellow]")
+                continue
+            existing = Path(recipe.image_path) if recipe.image_path else None
+            if existing and existing.is_file():
+                continue
+            slug = recipe.title.lower().replace(" ", "_").replace("/", "-")[:60]
+            targets.append((recipe, jp, img_dir / f"{slug}.png"))
+
+    if not targets:
+        console.print("[green]Toutes les recettes ont déjà une image. Rien à faire.[/green]")
+        return
+
+    console.print(f"[cyan]{len(targets)} recette(s) sans image :[/cyan]")
+    for r, _, p in targets:
+        console.print(f"  - {r.title}  ->  {p.name}")
+
+    if dry_run:
+        console.print("[dim](--dry-run : aucune image générée)[/dim]")
+        return
+
+    successes = failures = 0
+    for i, (recipe, json_path, img_path) in enumerate(targets, start=1):
+        console.print(f"\n[bold cyan][{i}/{len(targets)}] {recipe.title}[/bold cyan]")
+        try:
+            result = stage_07_image.run(recipe)
+        except Exception as e:  # noqa: BLE001
+            console.print(f"[red]Échec : {e}[/red]")
+            failures += 1
+            continue
+
+        if not result.image_bytes:
+            console.print(f"[red]Aucune image renvoyée : {result.failure_reason}[/red]")
+            failures += 1
+            continue
+
+        img_path.parent.mkdir(parents=True, exist_ok=True)
+        img_path.write_bytes(result.image_bytes)
+
+        # Update the JSON in place with the new image_path.
+        raw = _json.loads(json_path.read_text(encoding="utf-8"))
+        raw["image_path"] = str(img_path)
+        json_path.write_text(_json.dumps(raw, ensure_ascii=False, indent=2), encoding="utf-8")
+
+        status = "OK" if result.success else "OK (critique non-passé)"
+        console.print(f"[green]{status} : {img_path}[/green]")
+        successes += 1
+
+    console.print(
+        f"\n[bold cyan]Terminé :[/bold cyan] {successes} générée(s), {failures} échec(s)"
+    )
 
 
 if __name__ == "__main__":

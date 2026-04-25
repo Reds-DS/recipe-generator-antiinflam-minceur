@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>{{ section_title }} — {{ book_name }}</title>
+</head>
+<body data-book-name="{{ book_name }}">
+
+  {# ── Cover ────────────────────────────────────────────── #}
+  <section class="cover">
+    <p class="eyebrow">Recettes</p>
+    <h1>{{ section_title }}</h1>
+    <p class="subtitle">{{ book_name }}</p>
+    <p class="count">{{ recipes|length }} recettes</p>
+  </section>
+
+  {# ── Table of contents ────────────────────────────────── #}
+  <section class="toc">
+    <h2>Sommaire</h2>
+    <ol>
+      {% for recipe in recipes %}
+        <li><span class="toc-title">{{ recipe.title }}</span></li>
+      {% endfor %}
+    </ol>
+  </section>
+
+  {# ── Recipe pages ─────────────────────────────────────── #}
+  {% for recipe in recipes %}
+  <section class="recipe-page">
+    <div class="recipe-header">
+      {% set img = image_urls.get(recipe.id) %}
+      {% if img %}
+        <img class="recipe-image" src="{{ img }}" alt="{{ recipe.title }}">
+      {% endif %}
+
+      <h2>{{ recipe.title }}</h2>
+      <p class="intro">{{ recipe.intro }}</p>
+
+      <div class="info-bar">
+        <div class="info-item">
+          <span class="info-value">{{ recipe.prep_time_min }} min</span>
+          Préparation
+        </div>
+        <div class="info-item">
+          {% if recipe.cook_time_max_min and recipe.cook_time_max_min != recipe.cook_time_min %}
+            <span class="info-value">{{ recipe.cook_time_min }}–{{ recipe.cook_time_max_min }} min</span>
+          {% else %}
+            <span class="info-value">{{ recipe.cook_time_min }} min</span>
+          {% endif %}
+          Cuisson
+        </div>
+        <div class="info-item">
+          <span class="info-value">{{ recipe.servings }}</span>
+          Portions
+        </div>
+      </div>
+    </div>
+
+    <div class="recipe-body">
+      <div class="col-ingredients">
+        <h3>Ingrédients</h3>
+        <ul class="ingredients-list">
+          {% for ing in recipe.ingredients %}
+            <li>
+              <span class="qty">{{ ing.quantity_display }}</span> {{ ing.name }}
+              {%- if ing.preparation %}, {{ ing.preparation }}{% endif %}
+              {%- if ing.is_optional %} <span class="optional-tag">(facultatif)</span>{% endif %}
+            </li>
+          {% endfor %}
+        </ul>
+      </div>
+
+      <div class="col-instructions">
+        <h3>Préparation</h3>
+        <ol class="instructions-list">
+          {% for step in recipe.instructions %}
+            <li>{{ step }}</li>
+          {% endfor %}
+        </ol>
+      </div>
+    </div>
+
+    {% if recipe.nutrition_per_serving %}
+      {% set n = recipe.nutrition_per_serving %}
+      <div class="nutrition-section">
+        <h3>Valeurs nutritionnelles (par portion)</h3>
+        <table class="nutrition-table">
+          <thead>
+            <tr>
+              <th>Calories</th>
+              <th>Protéines</th>
+              <th>Glucides</th>
+              <th>Sucres</th>
+              <th>Lipides</th>
+              <th>Fibres</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>{{ n.calories_kcal|round|int }} kcal</td>
+              <td>{{ n.protein_g|round(1) }} g</td>
+              <td>{{ n.carbs_g|round(1) }} g</td>
+              <td>{{ n.sugar_g|round(1) }} g</td>
+              <td>{{ n.fat_g|round(1) }} g</td>
+              <td>{{ n.fiber_g|round(1) }} g</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    {% endif %}
+  </section>
+  {% endfor %}
+
+  {# ── Back page ────────────────────────────────────────── #}
+  <section class="back">
+    <p class="thanks">Bon appétit.</p>
+  </section>
+
+</body>
+</html>

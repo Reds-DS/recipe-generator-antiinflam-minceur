@@ -1,13 +1,23 @@
 import anthropic
 from google import genai
+from google.genai import errors as genai_errors
 from google.genai.types import GenerateContentConfig, ImageConfig, Part
-from tenacity import retry, stop_after_attempt, wait_exponential
+from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_exponential
 
 from rich.console import Console
 
 from src.config import settings
 
 console = Console()
+
+# Erreurs transitoires éligibles au retry : pannes réseau et 5xx serveur uniquement.
+# Les 4xx (auth, bad request, rate limit) remontent immédiatement.
+_TRANSIENT_LLM_ERRORS = (
+    anthropic.APIConnectionError,
+    anthropic.APITimeoutError,
+    anthropic.InternalServerError,
+    genai_errors.ServerError,
+)
 
 # ── Singletons ──────────────────────────────────────────────
 
@@ -31,13 +41,25 @@ def _get_google() -> genai.Client:
 
 # ── Provider-specific calls ─────────────────────────────────
 
-def _call_anthropic(system: str, user: str, max_tokens: int, thinking_budget: int) -> str:
+def _call_anthropic(
+    system: str,
+    user: str,
+    max_tokens: int,
+    thinking_budget: int,
+    model: str,
+    cache_system: bool = False,
+) -> str:
     client = _get_anthropic()
+    system_param: str | list[dict] = (
+        [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}]
+        if cache_system
+        else system
+    )
     message = client.messages.create(
-        model=settings.llm_model,
+        model=model,
         max_tokens=max_tokens + thinking_budget,
         thinking={"type": "adaptive"},
-        system=system,
+        system=system_param,
         messages=[{"role": "user", "content": user}],
     )
     for block in message.content:
@@ -46,10 +68,16 @@ def _call_anthropic(system: str, user: str, max_tokens: int, thinking_budget: in
     raise ValueError("Anthropic response contained no text block.")
 
 
-def _call_google(system: str, user: str, max_tokens: int, thinking_budget: int) -> str:
+def _call_google(
+    system: str,
+    user: str,
+    max_tokens: int,
+    thinking_budget: int,
+    model: str,
+) -> str:
     client = _get_google()
     response = client.models.generate_content(
-        model=settings.llm_model,
+        model=model,
         contents=user,
         config=GenerateContentConfig(
             system_instruction=system,
@@ -64,17 +92,37 @@ def _call_google(system: str, user: str, max_tokens: int, thinking_budget: int) 
 
 # ── Unified entry point ─────────────────────────────────────
 
-@retry(stop=stop_after_attempt(5), wait=wait_exponential(min=10, max=60))
+@retry(
+    stop=stop_after_attempt(5),
+    wait=wait_exponential(min=10, max=60),
+    retry=retry_if_exception_type(_TRANSIENT_LLM_ERRORS),
+    reraise=True,
+)
 def create_message(
     system: str,
     user: str,
     max_tokens: int = 4096,
     thinking_budget: int = 8000,
+    provider: str | None = None,
+    model: str | None = None,
+    cache_system: bool = False,
 ) -> str:
-    """Call the configured LLM and return the response text."""
-    if settings.llm_provider == "anthropic":
-        return _call_anthropic(system, user, max_tokens, thinking_budget)
-    return _call_google(system, user, max_tokens, thinking_budget)
+    """Call an LLM and return the response text.
+
+    `provider` / `model` override the global settings when provided; leave
+    them at None to use `settings.llm_provider` / `settings.llm_model`.
+
+    `cache_system=True` marks the system prompt for prompt caching when the
+    provider supports it (currently Anthropic only; ignored for Google).
+    """
+    effective_provider = provider or settings.llm_provider
+    effective_model = model or settings.llm_model
+    if effective_provider == "anthropic":
+        return _call_anthropic(
+            system, user, max_tokens, thinking_budget, effective_model,
+            cache_system=cache_system,
+        )
+    return _call_google(system, user, max_tokens, thinking_budget, effective_model)
 
 
 # ── Image pipeline helpers ─────────────────────────────────

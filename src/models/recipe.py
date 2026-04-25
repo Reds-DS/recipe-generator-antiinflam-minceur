@@ -46,7 +46,7 @@ class RecipeBrief(BaseModel):
     unique_angle: str = Field(description="What makes this recipe distinct")
     forbidden_items: list[str] = Field(description="Derived from diet rules + user exclusions")
     appliance: Literal["air_fryer", "oven", "stovetop", "any"] = "air_fryer"
-    meal_type: Literal["petit-dejeuner", "dejeuner", "collation", "diner"] = "diner"
+    meal_type: Literal["petit-dejeuner", "dejeuner", "collation", "diner", "dessert"] = "diner"
 
 
 class RecipeDraft(BaseModel):
@@ -54,7 +54,7 @@ class RecipeDraft(BaseModel):
     title: str
     intro: str
     diet_tags: list[str] = ["low-gi", "minceur"]
-    meal_type: Literal["petit-dejeuner", "dejeuner", "collation", "diner"] = "diner"
+    meal_type: Literal["petit-dejeuner", "dejeuner", "collation", "diner", "dessert"] = "diner"
     servings: Literal[2] = 2
     prep_time_min: int = Field(gt=0)
     cook_time_min: int = Field(gt=0)
@@ -74,7 +74,7 @@ class Recipe(BaseModel):
     title: str
     intro: str
     diet_tags: list[str]
-    meal_type: Literal["petit-dejeuner", "dejeuner", "collation", "diner"] = "diner"
+    meal_type: Literal["petit-dejeuner", "dejeuner", "collation", "diner", "dessert"] = "diner"
     servings: Literal[2] = 2
     prep_time_min: int
     cook_time_min: int

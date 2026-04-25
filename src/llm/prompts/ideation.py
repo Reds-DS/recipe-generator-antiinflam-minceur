@@ -58,6 +58,26 @@ MEAL_FORMAT_GUIDANCE: dict[str, str] = {
         "• Edamames ou fèves rôties\n"
         "Choisis un format DIFFÉRENT des recettes déjà existantes."
     ),
+    "dessert": (
+        "FORMATS DE DESSERT — VARIÉTÉ OBLIGATOIRE :\n"
+        "Ne propose PAS un moelleux au chocolat ou un brownie si ce format est déjà surreprésenté.\n"
+        "Formats réalisables au air fryer pour un dessert minceur & IG bas :\n"
+        "• Moelleux & fondants (chocolat noir ≥70%, amande, coco, son d'avoine)\n"
+        "• Mug cakes et bowl cakes sucrés\n"
+        "• Cookies & biscuits (flocons d'avoine, noix, chocolat noir)\n"
+        "• Crumbles & gratins de fruits (pommes, poires, fruits rouges)\n"
+        "• Fruits rôtis ou caramélisés (pêches, abricots, pommes)\n"
+        "• Clafoutis, flans et far légers (sans pâte, sans sucre blanc)\n"
+        "• Tartelettes à pâte de flocons d'avoine ou amande\n"
+        "• Feuilletés légers aux fruits (filo, brick)\n"
+        "• Granola dessert et barres croustillantes\n"
+        "Contrainte IG bas : SUCRE BLANC INTERDIT. Utilise édulcorants à IG bas "
+        "(stévia pure, fruit du moine) OU fruits entiers / purée de fruits, "
+        "voire un peu de sirop d'agave / sirop de yacon avec parcimonie.\n"
+        "INTERDIT pour les desserts : érythritol sous toutes ses formes "
+        "(pur ou en mélange, ex. érythritol + stévia).\n"
+        "Choisis un format DIFFÉRENT des recettes déjà existantes."
+    ),
 }
 
 

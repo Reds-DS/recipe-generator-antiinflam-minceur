@@ -8,9 +8,18 @@ from rich.console import Console
 from src.config import settings
 from src.cooking.quantity_checker import build_correction_prompt as build_quantity_correction
 from src.cooking.quantity_checker import check_quantities
-from src.dedup.checker import check_cross_meal_diversity, check_diversity, get_existing_summary
+from src.dedup.checker import (
+    check_cross_meal_diversity,
+    check_diversity,
+    check_same_meal_diversity,
+    get_existing_summary,
+)
+
+# Meal types with a narrow ingredient vocabulary that benefit from stricter,
+# meal-type-scoped diversity (same-ingredient, same-format rejection).
+STRICT_DIVERSITY_MEAL_TYPES = {"dessert"}
 from src.models.recipe import Recipe, RecipeBrief, RecipeLog, StageLogEntry
-from src.pipeline import (
+from src.recipe_pipeline import (
     stage_01_ideation,
     stage_02_draft,
     stage_03_diet_check,
@@ -20,7 +29,7 @@ from src.pipeline import (
     stage_06_format,
     stage_07_image,
 )
-from src.pipeline.stage_07_image import ImageResult
+from src.recipe_pipeline.stage_07_image import ImageResult
 
 console = Console()
 MAX_CORRECTION_LOOPS = 2
@@ -39,7 +48,15 @@ def ideate_only(
 ) -> tuple[RecipeBrief, int]:
     """Run Stage 1 ideation with diversity-aware retry loop. Returns (brief, attempts_used)."""
     existing_summary = get_existing_summary(db_path=dedup_db_path, meal_type=meal_type)
-    diversity_context = existing_summary.to_prompt_block() + existing_summary.to_cross_meal_block()
+    strict = meal_type in STRICT_DIVERSITY_MEAL_TYPES
+
+    def _build_diversity_context(extra: str = "") -> str:
+        block = existing_summary.to_prompt_block() + existing_summary.to_cross_meal_block()
+        if strict:
+            block += existing_summary.to_same_meal_block()
+        return block + extra
+
+    diversity_context = _build_diversity_context()
 
     brief: RecipeBrief | None = None
     diversity_attempt = 0
@@ -57,10 +74,8 @@ def ideate_only(
             except (ValueError, Exception) as e:
                 console.print(f"[yellow]⚠ Erreur de parsing (tentative {diversity_attempt}) : {e}[/yellow]")
                 if diversity_attempt < MAX_DIVERSITY_RETRIES:
-                    diversity_context = (
-                        existing_summary.to_prompt_block()
-                        + existing_summary.to_cross_meal_block()
-                        + "\n\nTENTATIVE PRÉCÉDENTE ÉCHOUÉE (erreur technique). Réessaye."
+                    diversity_context = _build_diversity_context(
+                        "\n\nTENTATIVE PRÉCÉDENTE ÉCHOUÉE (erreur technique). Réessaye."
                     )
                     continue
                 raise
@@ -71,14 +86,25 @@ def ideate_only(
                 brief.main_ingredient, brief.ingredients_sketch, meal_type, db_path=dedup_db_path,
             )
             if cross_result.is_diverse:
-                break
-            div_result = cross_result
+                if strict:
+                    same_result = check_same_meal_diversity(
+                        brief.main_ingredient,
+                        brief.ingredients_sketch,
+                        brief.technique,
+                        meal_type,
+                        db_path=dedup_db_path,
+                    )
+                    if same_result.is_diverse:
+                        break
+                    div_result = same_result
+                else:
+                    break
+            else:
+                div_result = cross_result
         console.print(f"[yellow]⚠ Diversité insuffisante (tentative {diversity_attempt}) : {div_result.reason}[/yellow]")
         if diversity_attempt < MAX_DIVERSITY_RETRIES:
-            diversity_context = (
-                existing_summary.to_prompt_block()
-                + existing_summary.to_cross_meal_block()
-                + f"\n\nTENTATIVE PRÉCÉDENTE REJETÉE : {div_result.reason}"
+            diversity_context = _build_diversity_context(
+                f"\n\nTENTATIVE PRÉCÉDENTE REJETÉE : {div_result.reason}"
             )
 
     assert brief is not None

@@ -1,0 +1,104 @@
+{% set book_display = manifest.display_name or plan.cookbook_name %}
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>Plan {{ plan.days|length }} jours — {{ book_display }}</title>
+</head>
+<body data-book-name="{{ book_display }}">
+
+  <section class="cover">
+    <p class="eyebrow">Plan alimentaire sur {{ plan.days|length }} jours</p>
+    <h1>{{ book_display }}</h1>
+    <p class="objective">{{ manifest.objective }}</p>
+  </section>
+
+  {% for week in plan.weeks %}
+  <section class="week">
+    <header class="week-header">
+      <h2>{{ week.label }}</h2>
+      <p class="week-stats">
+        Moyenne : {{ week.avg_daily_nutrition.calories_kcal|round|int }} kcal/jour ·
+        {{ week.days|length }} jours
+      </p>
+    </header>
+
+    <h3 class="section-label">Programme</h3>
+    <table>
+      <thead>
+        <tr>
+          <th class="col-day">Jour</th>
+          {% for mt in manifest.meal_structure %}
+            <th>{{ meal_labels[mt] }}</th>
+          {% endfor %}
+          <th class="col-total">Total</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for day in week.days %}
+          <tr>
+            <td class="day">{{ day.day_number }}</td>
+            {% for mt in manifest.meal_structure %}
+              {% set slot = (day.slots | selectattr("meal_type", "equalto", mt) | list | first) %}
+              <td class="meal">
+                {% if slot %}
+                  {% set img = image_urls.get(slot.recipe_id) %}
+                  {% if img %}
+                    <img class="thumb" src="{{ img }}" alt="">
+                  {% else %}
+                    <span class="thumb thumb-placeholder"></span>
+                  {% endif %}
+                  <span class="meal-text">
+                    <span class="title">{{ slot.recipe_title }}</span>
+                    <span class="kcal">{{ slot.nutrition_per_serving.calories_kcal|round|int }} kcal</span>
+                  </span>
+                {% else %}
+                  <span class="dash">—</span>
+                {% endif %}
+              </td>
+            {% endfor %}
+            <td class="total">{{ day.daily_totals.calories_kcal|round|int }} kcal</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    <h3 class="section-label">Liste de courses</h3>
+    <div class="courses">
+      {% for category, items in week.course_list.items_by_category.items() %}
+        <div class="category">
+          <h4>{{ category }}</h4>
+          <ul>
+            {% for item in items %}
+              <li>
+                <span class="ingredient">{{ item.display_name }}</span>
+                <span class="qty">{{ item.total_quantity_display }}</span>
+              </li>
+            {% endfor %}
+          </ul>
+        </div>
+      {% endfor %}
+
+      {% if week.course_list.optional_items %}
+        <div class="category optional">
+          <h4>Condiments et ingrédients facultatifs</h4>
+          <ul class="optional">
+            {% for item in week.course_list.optional_items %}
+              <li>
+                <span class="ingredient">{{ item.display_name }}</span>
+                <span class="qty">{{ item.total_quantity_display }}</span>
+              </li>
+            {% endfor %}
+          </ul>
+        </div>
+      {% endif %}
+    </div>
+  </section>
+  {% endfor %}
+
+  <section class="back">
+    <p class="thanks">Bon appétit.</p>
+  </section>
+
+</body>
+</html>

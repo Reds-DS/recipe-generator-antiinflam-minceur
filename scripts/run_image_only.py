@@ -3,7 +3,7 @@ import sys
 from pathlib import Path
 
 from src.models.recipe import Recipe
-from src.pipeline import stage_07_image
+from src.recipe_pipeline import stage_07_image
 
 
 def main():

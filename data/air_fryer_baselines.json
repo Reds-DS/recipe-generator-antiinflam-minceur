@@ -603,5 +603,69 @@
       "crowded": 4
     },
     "notes": "Baseline générique légume dense — vérification manuelle recommandée."
+  },
+  "gateau_moelleux": {
+    "temp_c_min": 160,
+    "temp_c_max": 180,
+    "time_min_per_100g": 4,
+    "time_max_per_100g": 7,
+    "preheat": true,
+    "shake": false,
+    "reference_weight_g": 150,
+    "thickness_modifiers": {
+      "cubes_petits": -2,
+      "lamelles": -1,
+      "standard": 0,
+      "epais": 3,
+      "entier": 5
+    },
+    "basket_load_modifiers": {
+      "single_layer": 0,
+      "crowded": 3
+    },
+    "notes": "Moelleux, fondants, mug cakes, bowl cakes, clafoutis. Utiliser un moule/ramequin. Test du cure-dent : il doit ressortir sec ou à peine humide. Ne pas ouvrir le panier trop tôt."
+  },
+  "cookie_biscuit": {
+    "temp_c_min": 160,
+    "temp_c_max": 170,
+    "time_min_per_100g": 8,
+    "time_max_per_100g": 12,
+    "preheat": true,
+    "shake": false,
+    "reference_weight_g": 30,
+    "thickness_modifiers": {
+      "cubes_petits": -2,
+      "lamelles": -1,
+      "standard": 0,
+      "epais": 2,
+      "entier": 3
+    },
+    "basket_load_modifiers": {
+      "single_layer": 0,
+      "crowded": 2
+    },
+    "notes": "Cookies, biscuits, tuiles, barres croustillantes. Disposer sur papier cuisson en une seule couche. Surveiller la coloration : les bords doivent dorer sans brûler."
+  },
+  "fruit_roti": {
+    "temp_c_min": 170,
+    "temp_c_max": 180,
+    "time_min_per_100g": 8,
+    "time_max_per_100g": 15,
+    "preheat": false,
+    "shake": true,
+    "shake_interval_min": 6,
+    "reference_weight_g": 150,
+    "thickness_modifiers": {
+      "cubes_petits": -3,
+      "lamelles": -2,
+      "standard": 0,
+      "epais": 3,
+      "entier": 6
+    },
+    "basket_load_modifiers": {
+      "single_layer": 0,
+      "crowded": 3
+    },
+    "notes": "Pommes, poires, pêches, abricots, fruits rouges. Retourner à mi-cuisson. Texture cible : tendre et légèrement caramélisée, sans se défaire."
   }
 }

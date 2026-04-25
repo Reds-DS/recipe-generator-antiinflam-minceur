@@ -35,6 +35,11 @@ class ExistingSummary:
     cross_meal_titles: list[str] = field(default_factory=list)
     cross_meal_ingredients: Counter[str] = field(default_factory=Counter)
     cross_meal_label: str = ""
+    # Meal-type-scoped details (populated when meal_type is provided to get_existing_summary)
+    same_meal_label: str = ""
+    same_meal_titles: list[str] = field(default_factory=list)
+    same_meal_main_ingredients: Counter[str] = field(default_factory=Counter)
+    same_meal_techniques: Counter[str] = field(default_factory=Counter)
 
     def to_prompt_block(self) -> str:
         if self.total == 0:
@@ -55,6 +60,31 @@ class ExistingSummary:
         lines.append(
             "Tu DOIS proposer un ingrédient principal DIFFÉRENT de ceux listés ci-dessus. "
             "Privilégie la variété de saveurs, de techniques et de cuisines."
+        )
+        return "\n".join(lines)
+
+    def to_same_meal_block(self) -> str:
+        """Prompt block highlighting recipes from the same meal type (stricter diversity)."""
+        if not self.same_meal_titles:
+            return ""
+        lines = [
+            f"\nRECETTES DE {self.same_meal_label.upper()} DÉJÀ DANS LE LIVRE "
+            f"({len(self.same_meal_titles)}) — DIVERSITÉ RENFORCÉE :",
+        ]
+        if self.same_meal_main_ingredients:
+            items = ", ".join(
+                f"{name} ({n}x)" for name, n in self.same_meal_main_ingredients.most_common(15)
+            )
+            lines.append(f"- Ingrédients principaux de {self.same_meal_label} : {items}")
+        if self.same_meal_techniques:
+            items = ", ".join(
+                f"{name} ({n}x)" for name, n in self.same_meal_techniques.most_common(15)
+            )
+            lines.append(f"- Techniques/formats de {self.same_meal_label} déjà utilisés : {items}")
+        lines.append(f"- Titres de {self.same_meal_label} : {', '.join(self.same_meal_titles)}")
+        lines.append(
+            f"Pour {self.same_meal_label}, tu DOIS proposer un ingrédient principal ET un format "
+            f"DIFFÉRENTS de tout ce qui est listé ci-dessus — aucune répétition tolérée."
         )
         return "\n".join(lines)
 
@@ -101,6 +131,11 @@ def _get_conn(db_path: Path | None = None) -> sqlite3.Connection:
     # Migration for existing DBs missing the meal_type column
     try:
         conn.execute("ALTER TABLE recipe_meta ADD COLUMN meal_type TEXT NOT NULL DEFAULT ''")
+    except sqlite3.OperationalError:
+        pass  # column already exists
+    # Migration for existing DBs missing the technique column
+    try:
+        conn.execute("ALTER TABLE recipe_meta ADD COLUMN technique TEXT NOT NULL DEFAULT ''")
     except sqlite3.OperationalError:
         pass  # column already exists
     conn.commit()
@@ -163,6 +198,18 @@ def check(recipe: Recipe, db_path: Path | None = None) -> DedupResult:
 
 CROSS_MEAL_PAIRS = {"dejeuner", "diner"}
 
+# Stricter thresholds for meal types with narrow ingredient vocabulary (e.g., desserts)
+SAME_MEAL_OVERLAP_MAX = 0.40
+SAME_MEAL_MAIN_INGREDIENT_MAX = 1  # ≥2 uses in the same meal type → reject
+
+_MEAL_TYPE_LABELS = {
+    "petit-dejeuner": "petit-déjeuner",
+    "dejeuner": "déjeuner",
+    "collation": "collation",
+    "diner": "dîner",
+    "dessert": "dessert",
+}
+
 
 def get_existing_summary(db_path: Path | None = None, meal_type: str = "") -> ExistingSummary:
     """Build a concise summary of all existing recipes for diversity guidance.
@@ -183,6 +230,22 @@ def get_existing_summary(db_path: Path | None = None, meal_type: str = "") -> Ex
         summary.main_ingredients[main_ing.lower()] += 1
         if style:
             summary.cuisine_styles[style.lower()] += 1
+
+    # Same-meal-type breakdown (for stricter diversity on categories like desserts)
+    if meal_type:
+        summary.same_meal_label = _MEAL_TYPE_LABELS.get(meal_type, meal_type)
+        cur = conn.execute(
+            """SELECT r.title, m.main_ingredient, m.technique
+               FROM recipes r JOIN recipe_meta m ON r.id = m.id
+               WHERE m.meal_type = ?""",
+            (meal_type,),
+        )
+        for title, main_ing, technique in cur.fetchall():
+            summary.same_meal_titles.append(title)
+            if main_ing:
+                summary.same_meal_main_ingredients[main_ing.lower()] += 1
+            if technique:
+                summary.same_meal_techniques[technique.lower()] += 1
 
     # Cross-meal awareness for dejeuner <-> diner
     if meal_type in CROSS_MEAL_PAIRS:
@@ -245,6 +308,81 @@ def check_diversity(
     return DiversityResult(is_diverse=True)
 
 
+def check_same_meal_diversity(
+    main_ingredient: str,
+    ingredients_sketch: list[str],
+    technique: str,
+    meal_type: str,
+    db_path: Path | None = None,
+) -> DiversityResult:
+    """Stricter, meal-type-scoped diversity check.
+
+    Rejects if, within the same meal type:
+      • the main ingredient has already been used (≥1 prior use),
+      • the technique/format has already been used,
+      • or the ingredient sketch overlaps > 40% with any existing recipe.
+    """
+    conn = _get_conn(db_path)
+    meal_label = _MEAL_TYPE_LABELS.get(meal_type, meal_type)
+
+    cur = conn.execute(
+        "SELECT COUNT(*) FROM recipe_meta WHERE LOWER(main_ingredient) = ? AND meal_type = ?",
+        (main_ingredient.lower(), meal_type),
+    )
+    count = cur.fetchone()[0]
+    if count > SAME_MEAL_MAIN_INGREDIENT_MAX:
+        conn.close()
+        return DiversityResult(
+            is_diverse=False,
+            reason=(
+                f"'{main_ingredient}' déjà utilisé {count} fois en {meal_label}. "
+                f"Propose un ingrédient principal différent."
+            ),
+        )
+
+    if technique:
+        cur = conn.execute(
+            "SELECT COUNT(*) FROM recipe_meta WHERE LOWER(technique) = ? AND meal_type = ?",
+            (technique.lower(), meal_type),
+        )
+        tech_count = cur.fetchone()[0]
+        if tech_count >= 1:
+            conn.close()
+            return DiversityResult(
+                is_diverse=False,
+                reason=(
+                    f"Format/technique '{technique}' déjà utilisé en {meal_label}. "
+                    f"Propose un format clairement différent."
+                ),
+            )
+
+    sketch_set = {s.lower() for s in ingredients_sketch}
+    cur = conn.execute(
+        "SELECT ingredients_sketch FROM recipe_meta WHERE meal_type = ?",
+        (meal_type,),
+    )
+    for (existing_sketch_str,) in cur.fetchall():
+        if not existing_sketch_str:
+            continue
+        existing_set = {s.strip().lower() for s in existing_sketch_str.split("|")}
+        if not sketch_set or not existing_set:
+            continue
+        overlap = len(sketch_set & existing_set) / len(sketch_set | existing_set)
+        if overlap > SAME_MEAL_OVERLAP_MAX:
+            conn.close()
+            return DiversityResult(
+                is_diverse=False,
+                reason=(
+                    f"Ingrédients trop similaires à une recette de {meal_label} "
+                    f"(similarité {overlap:.0%}). Propose une combinaison d'ingrédients "
+                    f"clairement différente."
+                ),
+            )
+
+    conn.close()
+    return DiversityResult(is_diverse=True)
+
+
 def check_cross_meal_diversity(
     main_ingredient: str,
     ingredients_sketch: list[str],
@@ -300,7 +438,7 @@ def check_cross_meal_diversity(
 
 def register(recipe: Recipe, main_ingredient: str = "", cuisine_style: str = "",
              ingredients_sketch: list[str] | None = None, meal_type: str = "",
-             db_path: Path | None = None) -> None:
+             technique: str = "", db_path: Path | None = None) -> None:
     """Add recipe to the dedup store after generation."""
     conn = _get_conn(db_path)
     conn.execute(
@@ -316,9 +454,10 @@ def register(recipe: Recipe, main_ingredient: str = "", cuisine_style: str = "",
     )
     sketch_str = "|".join(ingredients_sketch) if ingredients_sketch else ""
     conn.execute(
-        "INSERT OR IGNORE INTO recipe_meta (id, main_ingredient, cuisine_style, ingredients_sketch, meal_type) "
-        "VALUES (?, ?, ?, ?, ?)",
-        (recipe.id, main_ingredient, cuisine_style, sketch_str, meal_type),
+        "INSERT OR IGNORE INTO recipe_meta "
+        "(id, main_ingredient, cuisine_style, ingredients_sketch, meal_type, technique) "
+        "VALUES (?, ?, ?, ?, ?, ?)",
+        (recipe.id, main_ingredient, cuisine_style, sketch_str, meal_type, technique),
     )
     conn.commit()
     conn.close()

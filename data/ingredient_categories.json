@@ -1,0 +1,91 @@
+{
+  "_comment": "Fallback keyword -> category map for course-list categorisation. Keys are accent-folded, lowercased French substrings; the first match wins. Order inside each category is 'most specific first' — longer/more specific patterns should be placed before shorter ones to avoid accidental prefix matches.",
+  "categories": {
+    "Fruits": [
+      "pomme", "poire", "banane", "orange", "citron", "lime", "pamplemousse",
+      "fraise", "framboise", "myrtille", "mure", "cassis", "cerise",
+      "raisin", "peche", "abricot", "prune", "mangue", "ananas", "kiwi",
+      "figue", "datte", "grenade", "melon", "pasteque", "clementine",
+      "mandarine", "nectarine", "papaye", "avocat"
+    ],
+    "Légumes": [
+      "tomate", "carotte", "courgette", "aubergine", "poivron", "concombre",
+      "oignon", "echalote", "ail", "poireau", "celeri", "fenouil",
+      "salade", "laitue", "roquette", "mache", "epinard", "blette",
+      "chou", "brocoli", "chou-fleur", "chou-rave", "choucroute",
+      "haricot vert", "haricot plat", "petit pois", "feve", "mais",
+      "champignon", "shiitake", "pleurote", "cepe",
+      "radis", "navet", "betterave", "rutabaga", "topinambour",
+      "patate douce", "potimarron", "citrouille", "butternut",
+      "asperge", "artichaut", "endive", "panais", "chayotte",
+      "courge", "concombre", "poireau", "cornichon", "cresson",
+      "ciboule", "oignon vert"
+    ],
+    "Viandes": [
+      "boeuf", "veau", "agneau", "mouton", "porc", "jambon", "lardon",
+      "bacon", "chorizo", "saucisse", "merguez", "andouille",
+      "rillettes", "pate", "foie", "rognon",
+      "poulet", "dinde", "canard", "caille", "pintade", "oie",
+      "lapin", "cheval", "gibier", "sanglier"
+    ],
+    "Poissons et fruits de mer": [
+      "saumon", "thon", "cabillaud", "morue", "colin", "lieu", "merlu",
+      "sardine", "maquereau", "hareng", "anchois", "sole", "turbot",
+      "bar", "dorade", "daurade", "lotte", "raie", "rouget", "truite",
+      "crevette", "gambas", "langoustine", "homard", "crabe", "tourteau",
+      "moule", "huitre", "palourde", "coquille", "saint-jacques",
+      "calamar", "encornet", "seiche", "poulpe", "poisson"
+    ],
+    "Crémerie et œufs": [
+      "oeuf", "oeufs",
+      "lait", "creme", "beurre",
+      "yaourt", "fromage blanc", "faisselle", "cottage", "ricotta",
+      "mozzarella", "feta", "parmesan", "gruyere", "comte", "emmental",
+      "chevre", "brebis", "roquefort", "bleu", "camembert", "brie",
+      "mascarpone", "skyr"
+    ],
+    "Féculents et céréales": [
+      "riz", "quinoa", "boulgour", "semoule", "couscous", "millet",
+      "sarrasin", "epeautre", "orge", "avoine", "flocon",
+      "pates", "spaghetti", "tagliatelle", "penne", "macaroni", "fusilli",
+      "lasagne", "ravioli",
+      "pain", "baguette", "tortilla", "wrap", "pita", "galette",
+      "pomme de terre", "gnocchi", "polenta", "blé", "ble",
+      "lentille", "pois chiche", "haricot rouge", "haricot blanc",
+      "haricot noir", "flageolet"
+    ],
+    "Matières grasses": [
+      "huile d'olive", "huile de colza", "huile de tournesol",
+      "huile de sesame", "huile de noix", "huile de coco", "huile",
+      "margarine", "ghee"
+    ],
+    "Fruits à coque et graines": [
+      "amande", "noisette", "noix", "pistache", "cacahuete", "arachide",
+      "noix de cajou", "pignon",
+      "graine de lin", "graine de chia", "graine de courge", "graine de tournesol",
+      "sesame"
+    ],
+    "Herbes et épices": [
+      "persil", "coriandre", "ciboulette", "basilic", "menthe", "estragon",
+      "thym", "romarin", "laurier", "sauge", "origan", "aneth",
+      "curcuma", "gingembre", "cumin", "paprika", "piment", "poivre",
+      "sel", "cannelle", "muscade", "safran", "cardamome", "clou de girofle",
+      "za'atar", "tandoori", "curry", "garam masala", "ras el hanout",
+      "herbes de provence", "quatre epices"
+    ],
+    "Condiments et sauces": [
+      "vinaigre", "moutarde", "mayonnaise", "ketchup", "sauce soja",
+      "sauce tomate", "coulis", "concentre de tomate",
+      "tahin", "harissa", "pesto", "tapenade",
+      "miel", "sirop d'erable", "sirop d'agave", "melasse",
+      "bouillon", "fond de veau", "fumet"
+    ],
+    "Épicerie": [
+      "farine", "fecule", "maizena", "levure", "bicarbonate", "sucre",
+      "edulcorant", "stevia", "erythritol",
+      "chocolat", "cacao", "vanille",
+      "olive", "cornichon", "caprier", "capre",
+      "lait de coco", "lait d'amande", "lait de soja", "boisson vegetale"
+    ]
+  }
+}

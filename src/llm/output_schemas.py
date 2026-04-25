@@ -183,3 +183,26 @@ class CriticOutput(BaseModel):
     summary: str = Field(
         description="1-2 phrases : évaluation globale de la recette en français"
     )
+
+
+# ── Course-list alias resolver ────────────────────────────────
+
+class AliasGroup(BaseModel):
+    canonical: str = Field(
+        description="Nom canonique court à afficher dans la liste de courses (ex: 'Yaourt nature soja')"
+    )
+    members: list[str] = Field(
+        min_length=1,
+        description="Noms exacts du groupe d'entrée qui correspondent à ce produit"
+    )
+
+
+class AliasResolverOutput(BaseModel):
+    """Output of the LLM alias-merging pass for ambiguous ingredient clusters."""
+    groups: list[AliasGroup] = Field(
+        description=(
+            "Un élément par sous-groupe identifié. "
+            "Membres d'un même cluster d'entrée peuvent être éclatés en plusieurs "
+            "AliasGroup si le LLM décide qu'ils sont des produits différents."
+        )
+    )

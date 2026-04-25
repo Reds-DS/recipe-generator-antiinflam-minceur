@@ -22,6 +22,7 @@ _BOUNDS_BY_MEAL = {
     "dejeuner":       {"protein": (100, 300), "total_raw": (400, 900)},
     "collation":      {"protein": (0, 100),  "total_raw": (100, 400)},
     "diner":          {"protein": (100, 300), "total_raw": (400, 900)},
+    "dessert":        {"protein": (0, 50),   "total_raw": (120, 300)},
 }
 _DEFAULT_MEAL_BOUNDS = {"protein": (100, 300), "total_raw": (400, 900)}
 

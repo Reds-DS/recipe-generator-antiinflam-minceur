@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from src.models.recipe import AirFryerSettings, Ingredient, RecipeDraft
-from src.pipeline import stage_03_diet_check
+from src.recipe_pipeline import stage_03_diet_check
 
 FIXTURES = json.loads(
     (Path(__file__).parent / "fixtures" / "sample_recipes.json").read_text(encoding="utf-8")
